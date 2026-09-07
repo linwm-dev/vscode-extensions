@@ -3,7 +3,7 @@
   "displayName": "SymbolGo",
   "description": "增强前端代码跳转：JS / TS / Vue script 的函数变量与模块引用、Vue / HTML / JSX 的 class 和 id、组件文件及 CSS / SCSS / Sass / Less 内部符号。",
   "version": "1.0.2",
-  "publisher": "symbolgo",
+  "publisher": "Linwm",
   "icon": "images/icon.png",
   "license": "MIT",
   "repository": {

@@ -174,7 +174,7 @@ export async function run(): Promise<void> {
     const folder = vscode.workspace.workspaceFolders?.[0];
     assert.ok(folder, '未打开 fixtures/demo 工作区');
 
-    await vscode.extensions.getExtension('symbolgo.symbolgo')?.activate();
+    await vscode.extensions.getExtension('linwm.symbolgo')?.activate();
     // 等待首次索引完成
     if (!process.env.SYMBOLGO_TEST_CASES) {
       await waitForIndex(folder.uri);
