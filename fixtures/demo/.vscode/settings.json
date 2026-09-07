@@ -1,0 +1,4 @@
+{
+  "vue.trace.server": "verbose",
+  "typescript.tsserver.log": "verbose"
+}
