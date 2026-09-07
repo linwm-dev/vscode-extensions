@@ -26,9 +26,76 @@ interface Case {
   expectFile: string;
   /** 期望目标所在行（0 基），省略则不校验 */
   expectLine?: number;
+  /** 目标标识符开头的原文片段，用于真实项目中校验位置，避免行号随代码变化失效。 */
+  expectDeclaration?: string;
 }
 
 const CASES: Case[] = [
+  {
+    name: 'JS 局部函数 -> 精确声明',
+    file: 'src/script/main.js', needle: "local(welcome", delta: 2,
+    expectFile: 'src/script/main.js', expectLine: 4
+  },
+  {
+    name: 'JS import 别名 -> 源模块函数声明',
+    file: 'src/script/main.js', needle: "welcome('JS')", delta: 2,
+    expectFile: 'src/script/helpers.js', expectLine: 0
+  },
+  {
+    name: 'JS 对象成员 -> 源模块成员声明',
+    file: 'src/script/main.js', needle: 'api.run()', delta: 5,
+    expectFile: 'src/script/helpers.js', expectLine: 4
+  },
+  {
+    name: 'JS 副作用 import 后的 CSS Modules -> 样式定义',
+    file: 'src/script/main.js', needle: 'styles.card__title', delta: 10,
+    expectFile: 'src/react/Card.module.scss'
+  },
+  {
+    name: 'Vue JS script 局部函数 -> 原文精确声明',
+    file: 'src/script/ScriptPage.vue', needle: 'local(welcome', delta: 2,
+    expectFile: 'src/script/ScriptPage.vue', expectDeclaration: 'local(value)'
+  },
+  {
+    name: 'Vue 模板事件 -> setup 函数声明',
+    file: 'src/script/ScriptPage.vue', needle: "@click=\"local('template')", delta: 10,
+    expectFile: 'src/script/ScriptPage.vue', expectDeclaration: 'local(value)'
+  },
+  {
+    name: 'Vue 模板插值 -> ref 变量声明',
+    file: 'src/script/ScriptPage.vue', needle: '{{ title }}', delta: 5,
+    expectFile: 'src/script/ScriptPage.vue', expectDeclaration: 'title = ref'
+  },
+  {
+    name: 'Vue 模板 v-model -> ref 对象属性声明',
+    file: 'src/script/ScriptPage.vue', needle: 'v-model="form.title"', delta: 16,
+    expectFile: 'src/script/ScriptPage.vue', expectDeclaration: "title: 'form'"
+  },
+  {
+    name: 'Vue JS script import 别名 -> JS 源声明',
+    file: 'src/script/ScriptPage.vue', needle: "welcome('Vue')", delta: 2,
+    expectFile: 'src/script/helpers.js', expectLine: 0
+  },
+  {
+    name: 'Vue import 模块路径 -> JS 文件',
+    file: 'src/script/ScriptPage.vue', needle: "'./helpers'", delta: 4,
+    expectFile: 'src/script/helpers.js', expectLine: 0
+  },
+  {
+    name: 'Vue 无语言扩展时已 import 的组件 -> 组件文件',
+    file: 'src/script/ScriptPage.vue', needle: '<UserCard', delta: 3,
+    expectFile: 'src/components/UserCard.vue'
+  },
+  {
+    name: 'Vue JS 副作用 import 后的模板 CSS Modules -> 样式定义',
+    file: 'src/script/ScriptPage.vue', needle: 'styles.card__title', delta: 10,
+    expectFile: 'src/react/Card.module.scss'
+  },
+  {
+    name: 'Vue JS import 关联的模板 class -> 样式定义',
+    file: 'src/script/ScriptPage.vue', needle: 'class="home-page"', delta: 10,
+    expectFile: 'src/pages/home.scss'
+  },
   {
     name: 'Vue 模板 class -> 同文件 style 块嵌套定义',
     file: 'src/components/UserCard.vue',
@@ -109,10 +176,15 @@ export async function run(): Promise<void> {
 
     await vscode.extensions.getExtension('symbolgo.symbolgo')?.activate();
     // 等待首次索引完成
-    await waitForIndex(folder.uri);
+    if (!process.env.SYMBOLGO_TEST_CASES) {
+      await waitForIndex(folder.uri);
+    }
+
+    const cases: Case[] = process.env.SYMBOLGO_TEST_CASES
+      ? JSON.parse(process.env.SYMBOLGO_TEST_CASES) as Case[] : CASES;
 
     let failed = 0;
-    for (const testCase of CASES) {
+    for (const testCase of cases) {
       try {
         await runCase(folder.uri, testCase);
         log(`PASS  ${testCase.name}`);
@@ -122,7 +194,12 @@ export async function run(): Promise<void> {
         log(`FAIL  ${testCase.name}\n      ${message}`);
       }
     }
-    log(`\n通过 ${CASES.length - failed}/${CASES.length}`);
+    assert.equal(
+      vscode.extensions.getExtension('vscode.typescript-language-features')?.isActive ?? false,
+      false,
+      '内置 JS/TS 服务应保持禁用，避免掩盖 SymbolGo 的缺陷'
+    );
+    log(`\n通过 ${cases.length - failed}/${cases.length}`);
     if (failed > 0) {
       throw new Error(`${failed} 个用例失败`);
     }
@@ -169,6 +246,12 @@ async function runCase(root: vscode.Uri, testCase: Case): Promise<void> {
   );
   if (testCase.expectLine !== undefined) {
     assert.equal(matched.range.start.line, testCase.expectLine, '目标行不符合预期');
+  }
+  if (testCase.expectDeclaration) {
+    const target = await vscode.workspace.openTextDocument(matched.uri);
+    const expectedOffset = target.getText().indexOf(testCase.expectDeclaration);
+    assert.notEqual(expectedOffset, -1, `目标文件找不到 ${testCase.expectDeclaration}`);
+    assert.equal(target.offsetAt(matched.range.start), expectedOffset, '未定位到预期声明');
   }
 }
 

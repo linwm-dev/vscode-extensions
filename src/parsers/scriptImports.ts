@@ -1,3 +1,6 @@
+import ts from 'typescript';
+import { moduleSpecifiers } from './scriptSource.js';
+
 /**
  * 轻量的 import 语句解析。
  *
@@ -22,54 +25,42 @@ export interface ScriptImports {
   sources: string[];
 }
 
-const IMPORT_FROM_RE = /\bimport\s+([\s\S]*?)\s+from\s*['"]([^'"]+)['"]/g;
-const SIDE_EFFECT_RE = /\bimport\s*['"]([^'"]+)['"]/g;
-const REQUIRE_RE = /\b(?:const|let|var)\s+([A-Za-z0-9_$]+)\s*=\s*require\(\s*['"]([^'"]+)['"]\s*\)/g;
-const BARE_REQUIRE_RE = /\brequire\(\s*['"]([^'"]+)['"]\s*\)/g;
-/** `const Foo = defineAsyncComponent(() => import('./Foo.vue'))` 之类的异步组件写法 */
-const DYNAMIC_RE =
-  /\b(?:const|let|var)\s+([A-Za-z0-9_$]+)\s*=\s*[\s\S]{0,120}?\bimport\(\s*['"]([^'"]+)['"]\s*\)/g;
-
 /** 解析脚本中的 import / require，返回绑定表与全部模块路径。 */
 export function parseScriptImports(source: string): ScriptImports {
   const bindings: ImportBinding[] = [];
-  const sources = new Set<string>();
-
-  let m: RegExpExecArray | null;
-
-  IMPORT_FROM_RE.lastIndex = 0;
-  while ((m = IMPORT_FROM_RE.exec(source)) !== null) {
-    const clause = m[1];
-    const from = m[2];
-    sources.add(from);
-    for (const local of parseImportClause(clause)) {
-      bindings.push({ local, source: from, offset: m.index });
+  const file = ts.createSourceFile('script.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const specs = moduleSpecifiers(file);
+  const add = (local: string, from: string, offset: number): void => {
+    bindings.push({ local, source: from, offset });
+  };
+  const visit = (node: ts.Node): void => {
+    if (ts.isImportDeclaration(node) && ts.isStringLiteralLike(node.moduleSpecifier)) {
+      const clause = node.importClause;
+      const from = node.moduleSpecifier.text;
+      const offset = node.getStart(file);
+      if (clause?.name) {
+        add(clause.name.text, from, offset);
+      }
+      if (clause?.namedBindings) {
+        if (ts.isNamespaceImport(clause.namedBindings)) {
+          add(clause.namedBindings.name.text, from, offset);
+        } else {
+          for (const element of clause.namedBindings.elements) {
+            add(element.name.text, from, offset);
+          }
+        }
+      }
+    } else if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+      // 只在当前初始化表达式内找模块，避免前一条 const 抢走后一条 import 的绑定。
+      const imports = specs.filter((spec) => spec.pos >= node.initializer!.pos && spec.end <= node.initializer!.end);
+      if (imports.length === 1) {
+        add(node.name.text, imports[0].text, node.getStart(file));
+      }
     }
-  }
-
-  SIDE_EFFECT_RE.lastIndex = 0;
-  while ((m = SIDE_EFFECT_RE.exec(source)) !== null) {
-    sources.add(m[1]);
-  }
-
-  REQUIRE_RE.lastIndex = 0;
-  while ((m = REQUIRE_RE.exec(source)) !== null) {
-    bindings.push({ local: m[1], source: m[2], offset: m.index });
-    sources.add(m[2]);
-  }
-
-  BARE_REQUIRE_RE.lastIndex = 0;
-  while ((m = BARE_REQUIRE_RE.exec(source)) !== null) {
-    sources.add(m[1]);
-  }
-
-  DYNAMIC_RE.lastIndex = 0;
-  while ((m = DYNAMIC_RE.exec(source)) !== null) {
-    bindings.push({ local: m[1], source: m[2], offset: m.index });
-    sources.add(m[2]);
-  }
-
-  return { bindings, sources: [...sources] };
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return { bindings, sources: [...new Set(specs.map((spec) => spec.text))] };
 }
 
 /**

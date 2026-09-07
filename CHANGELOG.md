@@ -1,5 +1,13 @@
 # 更新日志
 
+## 1.0.2
+
+- 补齐 JS / TS / Vue script 中的变量、函数、成员和本地模块引用跳转。
+- 支持 Vue script setup 模板中的插值、事件、动态属性和 v-model，保留 v-for / slot 局部变量作用域。
+- 补齐 ref 模板解包及 reactive 包装的 composable 成员追溯。
+- 修复副作用 import 之后的 CSS Modules 绑定、Vue 已导入组件及小驼峰组件识别。
+- 修复默认 `@/` 别名未正确识别 `src` 目录的问题。
+
 ## 1.0.1
 
 新增插件图标。

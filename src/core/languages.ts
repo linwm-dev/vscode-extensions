@@ -112,7 +112,7 @@ export function looksLikeComponent(tagName: string): boolean {
   if (tagName.includes('.')) {
     return true;
   }
-  if (/^[A-Z]/.test(tagName)) {
+  if (/^[A-Z]/.test(tagName) || /^[a-z][A-Za-z0-9_$]*[A-Z]/.test(tagName)) {
     return true;
   }
   return tagName.includes('-') && !HTML_TAGS.has(tagName.toLowerCase());

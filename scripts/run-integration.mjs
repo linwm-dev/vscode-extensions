@@ -42,9 +42,11 @@ const result = spawnSync(
     `--user-data-dir=${userDataDir}`,
     `--extensions-dir=${join(userDataDir, 'ext')}`,
     '--disable-workspace-trust',
+    // 隔离验证 SymbolGo，防止 JS 用例实际由 VS Code 内置服务返回而掩盖缺陷。
+    '--disable-extension=vscode.typescript-language-features',
     `--extensionDevelopmentPath=${root}`,
     `--extensionTestsPath=${join(root, 'out', 'test', 'integration', 'index.js')}`,
-    join(root, 'fixtures', 'demo')
+    process.env.SYMBOLGO_TEST_WORKSPACE ?? join(root, 'fixtures', 'demo')
   ],
   { stdio: 'ignore' }
 );

@@ -18,6 +18,7 @@ import { SymbolKind } from '../core/types.js';
 import type { PlainRange, StyleSyntax, SymbolEntry } from '../core/types.js';
 import { resolveMarkupCursor, resolveTagCursor } from '../parsers/markupContext.js';
 import { resolveStyleCursor } from '../parsers/styleContext.js';
+import { ScriptResolver } from './scriptResolver.js';
 
 export interface DefinitionTarget {
   uri: vscode.Uri;
@@ -43,13 +44,16 @@ export interface ResolveResult {
  * 保证悬停看到的来源与实际跳转结果一致。
  */
 export class SymbolResolver {
+  private readonly scripts: ScriptResolver;
   constructor(
     private readonly index: SymbolIndex,
     private readonly docs: DocumentCache,
     private readonly paths: PathResolver,
     private readonly logger: Logger,
     private readonly getConfig: () => SymbolGoConfig
-  ) {}
+  ) {
+    this.scripts = new ScriptResolver(paths);
+  }
 
   async resolve(
     document: vscode.TextDocument,
@@ -71,7 +75,8 @@ export class SymbolResolver {
     if (styleRegion) {
       return this.resolveInStyle(document, text, offset, styleRegion.syntax, styleRegion.start);
     }
-    return this.resolveInMarkup(document, text, offset, config);
+    const markup = await this.resolveInMarkup(document, text, offset, config);
+    return markup ?? this.scripts.resolve(document, offset, config.maxFileSizeBytes);
   }
 
   /** 判断光标是否处于样式代码中（独立样式文件，或 SFC / HTML 的 style 块）。 */
@@ -253,8 +258,8 @@ export class SymbolResolver {
     );
 
     if (binding) {
-      // auto 模式下，已 import 的组件由内置 JS/TS 跳转处理，不重复提供结果
-      if (config.componentMode === 'auto') {
+      // JS/TS 标签由内置服务处理；Vue 文件可能没有语言扩展，不能仅因有 import 就放弃。
+      if (config.componentMode === 'auto' && analysis.kind !== 'vue') {
         return undefined;
       }
       const resolved = await this.paths.resolve(binding.source, document.uri, COMPONENT_EXTS);

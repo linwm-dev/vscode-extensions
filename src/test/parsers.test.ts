@@ -10,6 +10,23 @@ import { extractOwnNames } from '../parsers/selector.js';
 import { resolveStyleCursor } from '../parsers/styleContext.js';
 import { parseStyle } from '../parsers/styleParser.js';
 import { parseSfcBlocks } from '../parsers/vueParser.js';
+import { parseScriptImports } from '../parsers/scriptImports.js';
+
+test('脚本 import 解析忽略注释字符串，并保留副作用导入之后的绑定', () => {
+  const result = parseScriptImports([
+    "// import Wrong from './wrong.vue';",
+    '`import Fake from "./fake.css"`;',
+    "import './base.css';",
+    "import styles from './module.css';",
+    'const before = 1;',
+    "const Card = defineAsyncComponent(() => import('./Card.vue'));"
+  ].join('\n'));
+  assert.deepEqual(result.sources, ['./base.css', './module.css', './Card.vue']);
+  assert.deepEqual(result.bindings.map(({ local, source }) => ({ local, source })), [
+    { local: 'styles', source: './module.css' },
+    { local: 'Card', source: './Card.vue' }
+  ]);
+});
 
 function names(symbols: RawSymbol[], kind: SymbolKind): string[] {
   return symbols.filter((s) => s.kind === kind).map((s) => s.name);

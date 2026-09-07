@@ -2,7 +2,7 @@
 
 增强前端项目代码跳转能力的 VS Code 扩展。
 
-不自定义快捷键、不自定义 UI、不接管已经能正常工作的跳转，只补齐 VS Code 原生支持不足的前端场景。使用方式就是原生的 **`Ctrl`/`Cmd` + 鼠标左键** 或 **`F12`**。
+不自定义快捷键、不自定义 UI，补齐前端样式、组件和脚本跳转。使用方式就是原生的 **`Ctrl`/`Cmd` + 鼠标左键** 或 **`F12`**。
 
 ## 支持的跳转
 
@@ -23,7 +23,18 @@
 | --- | --- |
 | `<UserCard />`、`<user-card />` | 跳转到 `UserCard.vue` / `UserCard.tsx` / `user-card/index.vue` 等组件文件 |
 
-默认策略是 `auto`：**只有当前文件没有对应 import 语句时才介入**（也就是全局注册组件、`unplugin-vue-components` 自动导入这类原生解析不了的情况）。已经 import 的组件仍由 Volar / TypeScript 处理，不产生重复结果。
+默认策略是 `auto`：全局组件、自动导入组件按文件名查找；Vue 中已 import 的组件按导入路径查找，未安装 Vue 语言扩展时也能跳转。JSX / TSX 中已 import 的组件仍交给内置 TypeScript 服务，设为 `always` 可由 SymbolGo 一并提供。安装 Vue 语言扩展时，两者可能同时提供结果。
+
+### JavaScript / TypeScript 脚本
+
+- 普通 JS / TS（含 JSX、TSX、mjs、cjs 等）以及 Vue 的 `<script>`、`<script lang="js">`、`<script setup>` 块：函数、变量、参数、可静态解析的对象成员跳转到声明位置；
+- 本地 `import` 别名、命名空间、`require` 和 re-export：沿模块关系定位源声明；模块路径也可直接跳转；
+- 复用 `symbolgo.alias`、工作区 tsconfig / jsconfig 路径别名；依赖文件已在编辑器打开时优先使用未保存内容；
+- CSS Modules 的 import 绑定按语法节点解析，不再受前面的副作用 import、注释或字符串影响。
+
+Vue `<script setup>` 的模板也支持变量跳转：`{{ title }}`、`@click="onSubmit"`、`:disabled="loading"`、`v-model="form.title"` 会定位到脚本定义；`v-for` / `v-slot` 的局部名按标签作用域解析，避免与脚本中的同名变量混淆。直接从 Vue 导入的 `ref` / `computed` 支持模板解包，`reactive(useTable())` 的可静态推断成员可以继续定位到 composable 的源声明。
+
+脚本采用随扩展打包的 TypeScript 语义引擎，不要求用户项目安装 TypeScript。脚本符号按需建立语义工程，不计入「查看索引状态」中的样式符号数量。
 
 ### 样式文件内部
 
@@ -99,8 +110,12 @@ src/
     markupContext.ts    模板中的光标语义识别
     styleContext.ts     样式代码中的光标语义识别
     scriptImports.ts    import / require 绑定解析
+    scriptSource.ts     Vue 脚本区域映射与模块语法节点提取
+    vueTemplate.ts      setup 模板表达式、局部作用域与原文位置映射
+    vueSemanticTypes.ts 定义查询专用的 Vue 响应式类型关系
   resolvers/
     symbolResolver.ts   光标位置 -> 定义位置列表（Definition 与 Hover 共用）
+    scriptResolver.ts   JS / TS / Vue script 的语义定义解析
   providers/
     definitionProvider.ts  返回 LocationLink
     hoverProvider.ts
@@ -111,9 +126,10 @@ src/
 ### 性能
 
 - 激活后做一次全量扫描，每 40 个文件让出一次事件循环，不阻塞 Extension Host；扫描期间状态栏显示进度；
-- 之后靠 `FileSystemWatcher`（200ms 防抖）与文档编辑事件（350ms 防抖）增量更新，跳转时只查内存索引；
+- 样式索引靠 `FileSystemWatcher`（200ms 防抖）与文档编辑事件（350ms 防抖）增量更新，跳转时查询内存索引；
 - 未保存的修改也会被索引，编辑后无需保存即可跳转；
 - 文件路径解析结果带存在性缓存，文件系统变化时失效。
+- 脚本按需读取当前文件的本地依赖图，每次最多 64 个文件、总计 8 MiB，同时遵守单文件体积上限；循环引用去重，不递归扫描 `node_modules`。语义工程在本次查询完成后释放。
 
 ## 开发
 
@@ -122,19 +138,22 @@ pnpm install
 pnpm run build          # 打包到 dist/
 pnpm run watch          # 监听构建
 pnpm run typecheck      # 类型检查
-pnpm run test           # 解析器与跳转解析的 Node 单测（24 个用例）
-pnpm run test:integration   # 在本机 VS Code 中跑真实 Extension Host 集成测试（9 个用例）
+pnpm run test           # 解析器与跳转解析的 Node 单测
+pnpm run test:integration   # 在本机 VS Code 中跑真实 Extension Host 集成测试
 ```
 
 在 VS Code 中按 `F5` 可启动扩展开发宿主，`fixtures/demo` 是覆盖各类跳转场景的示例工作区。
 
-集成测试通过 `vscode.executeDefinitionProvider` 触发，与用户 `Ctrl` + 左键 / `F12` 是同一条链路；可用 `VSCODE_PATH` 指定 VS Code 可执行文件位置。
+集成测试通过 `vscode.executeDefinitionProvider` 触发，与用户 `Ctrl` + 左键 / `F12` 是同一条链路；隔离宿主禁用内置 JS/TS 跳转服务，确认返回结果来自 SymbolGo。可用 `VSCODE_PATH` 指定 VS Code 可执行文件位置。
+
+复现业务项目时，可设置 `SYMBOLGO_TEST_WORKSPACE` 为项目目录，并通过 `SYMBOLGO_TEST_CASES` 提供 JSON 用例数组（字段见 `src/test/integration/index.ts` 的 `Case`）。用例只打开文件、调用定义查询，不编辑业务源码；支持用 `expectDeclaration` 校验原文声明位置，避免项目行号变化导致误报。
 
 ## 已知限制
 
 - 索引是纯静态解析，运行期动态拼接的类名（例如 `` `btn-${type}` ``）无法解析；
 - CSS-in-JS（styled-components、emotion 等）暂未支持；
 - 组件跳转基于 import 语句与文件名约定，不解析构建工具的自定义组件解析规则；
+- 脚本补齐范围是本地静态语义：第三方包的完整类型、Options API 的模板实例、复杂宏或运行期注入仍交给原生 JS/TS 或 Vue 语言扩展；不解析 `<script src>` 的外部脚本上下文及 Pug 模板；
 - `.vue` 与 `.sass` 在未安装对应语言扩展时会落到 plaintext，扩展已通过文件名 glob 兜底注册，但语法高亮等仍需对应扩展。
 
 ## License

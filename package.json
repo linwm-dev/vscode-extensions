@@ -1,8 +1,8 @@
 {
   "name": "symbolgo",
   "displayName": "SymbolGo",
-  "description": "增强前端项目的代码跳转能力：Vue / HTML / JSX 的 class、id 跳转到样式定义，组件跳转到组件文件，以及 CSS / SCSS / Sass / Less 内部符号跳转。",
-  "version": "1.0.1",
+  "description": "增强前端代码跳转：JS / TS / Vue script 的函数变量与模块引用、Vue / HTML / JSX 的 class 和 id、组件文件及 CSS / SCSS / Sass / Less 内部符号。",
+  "version": "1.0.2",
   "publisher": "symbolgo",
   "icon": "images/icon.png",
   "license": "MIT",
@@ -133,7 +133,7 @@
             "off"
           ],
           "enumDescriptions": [
-            "仅在无法通过当前文件的 import 语句解析时才介入（避免与内置 JS/TS 跳转重复）",
+            "Vue 组件始终提供路径兜底；JSX / TSX 已 import 的组件交给内置 JS/TS 服务",
             "总是提供组件跳转结果",
             "关闭组件跳转"
           ],

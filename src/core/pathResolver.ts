@@ -65,7 +65,7 @@ export class PathResolver {
       // 未显式配置时，为常见的 `@/` 提供一个基于 src 目录的兜底
       if (!entries.some((e) => e.prefix === '@/')) {
         const src = vscode.Uri.joinPath(folder.uri, 'src');
-        if (await this.exists(src)) {
+        if (await this.exists(src, vscode.FileType.Directory)) {
           entries.push({ prefix: '@/', targets: [src.toString()] });
         }
       }
@@ -155,8 +155,8 @@ export class PathResolver {
     return bases;
   }
 
-  private async exists(uri: vscode.Uri): Promise<boolean> {
-    const key = uri.toString();
+  private async exists(uri: vscode.Uri, type = vscode.FileType.File): Promise<boolean> {
+    const key = `${type}:${uri.toString()}`;
     const cached = this.existsCache.get(key);
     if (cached !== undefined) {
       return cached;
@@ -164,7 +164,7 @@ export class PathResolver {
     let ok = false;
     try {
       const stat = await vscode.workspace.fs.stat(uri);
-      ok = (stat.type & vscode.FileType.File) !== 0;
+      ok = (stat.type & type) !== 0;
     } catch {
       ok = false;
     }

@@ -221,6 +221,9 @@ const vscodeStub = {
       async stat(uri: Uri): Promise<{ type: number; size: number }> {
         const content = files.get(uri.toString());
         if (content === undefined) {
+          if ([...files.keys()].some((key) => key.startsWith(`${uri.toString()}/`))) {
+            return { type: FileType.Directory, size: 0 };
+          }
           throw new Error(`ENOENT: ${uri.toString()}`);
         }
         return { type: FileType.File, size: content.length };
