@@ -1,8 +1,10 @@
 {
   "extends": "./tsconfig.json",
-  "compilerOptions": {
-    "noEmit": false,
-    "outDir": "out"
-  },
-  "include": ["src/**/*.ts"]
+  "compilerOptions": {},
+  "exclude": [
+    "node_modules",
+    "dist",
+    "out",
+    ".vscode-test"
+  ]
 }

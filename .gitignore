@@ -1,0 +1,12 @@
+node_modules/
+dist/
+out/
+.vscode-test/
+artifacts/
+*.vsix
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db

@@ -133,20 +133,24 @@ src/
 
 ## 开发
 
+从 Monorepo 根目录安装依赖并运行命令。
+
 ```bash
-pnpm install
-pnpm run build          # 打包到 dist/
-pnpm run watch          # 监听构建
-pnpm run typecheck      # 类型检查
-pnpm run test           # 解析器与跳转解析的 Node 单测
-pnpm run test:integration   # 在本机 VS Code 中跑真实 Extension Host 集成测试
+pnpm install --frozen-lockfile
+pnpm --filter symbolgo build
+pnpm --filter symbolgo watch
+pnpm --filter symbolgo typecheck
+pnpm --filter symbolgo test:unit
+pnpm --filter symbolgo test:integration
 ```
 
-在 VS Code 中按 `F5` 可启动扩展开发宿主，`fixtures/demo` 是覆盖各类跳转场景的示例工作区。
+按 `F5` 选择「运行 SymbolGo」，会打开覆盖各类跳转场景的 `fixtures/demo` 工作区。
 
-集成测试通过 `vscode.executeDefinitionProvider` 触发，与用户 `Ctrl` + 左键 / `F12` 是同一条链路；隔离宿主禁用内置 JS/TS 跳转服务，确认返回结果来自 SymbolGo。可用 `VSCODE_PATH` 指定 VS Code 可执行文件位置。
+集成测试在隔离的 VS Code 1.85.0 宿主中通过 `vscode.executeDefinitionProvider` 触发跳转，并禁用内置 JS/TS 跳转服务。可用 `VSCODE_PATH` 指定 VS Code 可执行文件，也可设置 `VSCODE_TEST_VERSION` 选择要下载的版本。
 
 复现业务项目时，可设置 `SYMBOLGO_TEST_WORKSPACE` 为项目目录，并通过 `SYMBOLGO_TEST_CASES` 提供 JSON 用例数组（字段见 `src/test/integration/index.ts` 的 `Case`）。用例只打开文件、调用定义查询，不编辑业务源码；支持用 `expectDeclaration` 校验原文声明位置，避免项目行号变化导致误报。
+
+发布时使用 `pnpm --filter symbolgo package` 生成 VSIX，再按仓库的 `docs/release.md` 用 `symbolgo-v<版本>` 标签发版。
 
 ## 已知限制
 

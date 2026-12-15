@@ -1,0 +1,16 @@
+packages:
+  - extensions/*
+  - packages/*
+
+catalog:
+  '@types/node': 18.19.130
+  '@vscode/test-electron': 2.5.2
+
+overrides:
+  # Keep the test runner compatible with VS Code 1.85 and patch its serializer.
+  'mocha@10.8.2>serialize-javascript': 7.1.3
+
+allowBuilds:
+  esbuild: true
+  '@vscode/vsce-sign': false
+  keytar: false

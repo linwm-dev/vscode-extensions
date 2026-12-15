@@ -1,0 +1,65 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "watch:i18n-trace",
+      "type": "shell",
+      "command": "pnpm",
+      "args": ["--filter", "i18n-trace", "watch"],
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "esbuild-i18n-trace",
+        "fileLocation": ["relative", "${workspaceFolder}/extensions/i18n-trace"],
+        "pattern": [
+          {
+            "regexp": "^\\s*(?:\\S+\\s+)?\\[(ERROR|WARNING)\\]\\s+(.+)$",
+            "severity": 1,
+            "message": 2
+          },
+          {
+            "regexp": "^\\s*(.+):(\\d+):(\\d+):\\s*$",
+            "file": 1,
+            "line": 2,
+            "column": 3
+          }
+        ],
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "^\\[watch\\] build started",
+          "endsPattern": "^\\[watch\\] build finished"
+        }
+      },
+      "presentation": { "reveal": "silent" }
+    },
+    {
+      "label": "watch:symbolgo",
+      "type": "shell",
+      "command": "pnpm",
+      "args": ["--filter", "symbolgo", "watch"],
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "esbuild-symbolgo",
+        "fileLocation": ["relative", "${workspaceFolder}/extensions/symbolgo"],
+        "pattern": [
+          {
+            "regexp": "^\\s*(?:\\S+\\s+)?\\[(ERROR|WARNING)\\]\\s+(.+)$",
+            "severity": 1,
+            "message": 2
+          },
+          {
+            "regexp": "^\\s*(.+):(\\d+):(\\d+):\\s*$",
+            "file": 1,
+            "line": 2,
+            "column": 3
+          }
+        ],
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "^\\[watch\\] build started",
+          "endsPattern": "^\\[watch\\] build finished"
+        }
+      },
+      "presentation": { "reveal": "silent" }
+    }
+  ]
+}

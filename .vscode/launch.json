@@ -1,0 +1,38 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "运行 I18nTrace",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": [
+        "--extensionDevelopmentPath=${workspaceFolder}/extensions/i18n-trace",
+        "${workspaceFolder}/extensions/i18n-trace/test-fixtures"
+      ],
+      "outFiles": ["${workspaceFolder}/extensions/i18n-trace/dist/**/*.js"],
+      "preLaunchTask": "watch:i18n-trace"
+    },
+    {
+      "name": "运行 I18nTrace（多根工作区）",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": [
+        "--extensionDevelopmentPath=${workspaceFolder}/extensions/i18n-trace",
+        "${workspaceFolder}/extensions/i18n-trace/test-project-fixtures/projects.code-workspace"
+      ],
+      "outFiles": ["${workspaceFolder}/extensions/i18n-trace/dist/**/*.js"],
+      "preLaunchTask": "watch:i18n-trace"
+    },
+    {
+      "name": "运行 SymbolGo",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": [
+        "--extensionDevelopmentPath=${workspaceFolder}/extensions/symbolgo",
+        "${workspaceFolder}/extensions/symbolgo/fixtures/demo"
+      ],
+      "outFiles": ["${workspaceFolder}/extensions/symbolgo/dist/**/*.js"],
+      "preLaunchTask": "watch:symbolgo"
+    }
+  ]
+}

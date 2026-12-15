@@ -153,33 +153,19 @@ Locale Parser ─────┼─→  各项目 I18nIndex  ─→  InlayHints 
 
 ## 开发
 
-```bash
-pnpm install
-pnpm run watch      # esbuild 监听打包
-# 按 F5 启动「运行扩展」，会以 test-fixtures 为工作区打开扩展开发宿主
-pnpm test           # 编译 + 打包 + 在真实 VS Code 中跑单测与集成测试
-pnpm run lint
-pnpm run typecheck
-```
-
-## 发布
+从 Monorepo 根目录安装依赖并运行命令。
 
 ```bash
-node scripts/release.mjs               # 补丁号 +1
-node scripts/release.mjs minor         # 或 major / 1.4.0（指定版本号）
-node scripts/release.mjs --dry-run     # 只演练
-node scripts/release.mjs --ovsx        # 顺带发 Open VSX
-node scripts/release.mjs --no-github   # 各平台可单独关
-node scripts/release.mjs --strict      # 目标平台缺凭据时以非零状态结束
-node scripts/release.mjs --publish-only # 补发当前版本到之前跳过/失败的平台（不升版本、不动 git）
+pnpm install --frozen-lockfile
+pnpm --filter i18n-trace watch
+pnpm --filter i18n-trace test:integration
+pnpm --filter i18n-trace lint
+pnpm --filter i18n-trace typecheck
 ```
 
-执行顺序：**检查 → 写版本 → 打包 → 本地 `commit` + `tag` → 发布 Marketplace / Open VSX → 前序平台成功后 `git push` → 发布 GitHub Release**。
-Marketplace / Open VSX 失败时不会推送 Git；GitHub Release 失败时，提交和标签可能已经推送，可用 `--publish-only` 补发。
+按 `F5` 选择「运行 I18nTrace」或「运行 I18nTrace（多根工作区）」。集成测试覆盖两个工作区场景，默认在 VS Code 1.85.0 中运行。
 
-凭据：Marketplace 读 `VSCE_PAT`，Open VSX 读 `OVSX_PAT`，GitHub 用已登录的 `gh`。
-想发的平台缺凭据时会被跳过，交互模式会让你确认；`--yes` 会跳过确认。至少有一个可发布平台才会继续。
-发布失败时退出码为 `1`；仅缺凭据导致跳过时默认退出码为 `0`，加 `--strict` 改为 `1`（即使其它平台已发布成功）。发布说明取 `CHANGELOG.md` 对应 `## <版本>` 小节。
+发布时使用 `pnpm --filter i18n-trace package` 生成 VSIX，再按仓库的 `docs/release.md` 用 `i18n-trace-v<版本>` 标签发版。
 
 ## 已知限制
 
