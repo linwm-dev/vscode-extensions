@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import type { LaunchScript, Service } from './discovery';
 import { DevProcess, type ProcessExit } from './process';
 
-type Phase = 'idle' | 'starting' | 'running' | 'stopping' | 'failed';
+type Phase = 'idle' | 'starting' | 'running' | 'stopping' | 'failed' | 'finished';
 
 export interface Session {
   service: Service;
@@ -18,7 +18,7 @@ export const isActive = (session?: Session): boolean =>
   session?.phase === 'starting' || session?.phase === 'running' || session?.phase === 'stopping';
 
 export const serviceSettings = (service: Service) =>
-  vscode.workspace.getConfiguration('devLauncher', vscode.Uri.file(service.groupId));
+  vscode.workspace.getConfiguration('scriptLaunchpad', vscode.Uri.file(service.groupId));
 
 export const openAddress = (address: string): Thenable<boolean> => vscode.env.openExternal(vscode.Uri.parse(address));
 
@@ -37,7 +37,7 @@ export class ServiceRunner {
     const write = (text: string) => output.fire(text.replace(/(?<!\r)\n/g, '\r\n'));
     const requestStop = () => {
       void this.stop(session).catch(() => vscode.window.showErrorMessage(
-        '无法停止 ' + service.name + '。可以从服务列表重试。',
+        '无法停止 ' + service.name + '。可以从脚本列表重试。',
       ));
     };
     this.sessions.set(service.id, session);
@@ -59,13 +59,13 @@ export class ServiceRunner {
               this.changed();
               if (firstAddress && serviceSettings(service).get('openBrowserOnReady', false)) {
                 void Promise.resolve(openAddress(address)).then((opened) => {
-                  if (!opened) void vscode.window.showWarningMessage('无法打开服务地址。');
-                }).catch(() => vscode.window.showWarningMessage('无法打开服务地址。'));
+                  if (!opened) void vscode.window.showWarningMessage('无法打开访问地址。');
+                }).catch(() => vscode.window.showWarningMessage('无法打开访问地址。'));
               }
             },
             exit: (result) => {
               this.finish(session, result);
-              write('\n' + (session.detail ?? '服务已停止。') + '\n');
+              write('\n' + (session.detail ?? '脚本已停止。') + '\n');
             },
           }, () => {
             if (session.phase !== 'starting') return;
@@ -131,21 +131,27 @@ export class ServiceRunner {
   async stopAll(): Promise<void> {
     const results = await Promise.allSettled([...this.sessions.values()].map((session) => this.stop(session)));
     const failed = results.filter((result) => result.status === 'rejected');
-    if (failed.length) throw new Error(failed.length + ' 个服务停止失败。');
+    if (failed.length) throw new Error(failed.length + ' 个脚本停止失败。');
   }
 
   private finish(session: Session, result: ProcessExit): void {
     const stopped = session.phase === 'stopping';
     session.address = undefined;
     session.process = undefined;
-    if (stopped || (!result.error && result.code === 0)) {
+    if (stopped) {
+      // A stop requested by the user leaves no result worth reporting.
       session.phase = 'idle';
-      session.detail = stopped ? undefined : '服务进程已退出。';
+      session.detail = undefined;
+    } else if (!result.error && result.code === 0) {
+      // One-off scripts such as build or test end on their own. Keep them
+      // distinguishable from a script that was never started.
+      session.phase = 'finished';
+      session.detail = '脚本已完成。';
     } else {
       session.phase = 'failed';
       session.detail = result.error
         ? '启动失败，请检查包管理器和编辑器的 PATH。' + '\n' + result.error.message
-        : '服务异常退出（' + (result.signal ?? '退出码 ' + result.code) + '）。';
+        : '脚本异常退出（' + (result.signal ?? '退出码 ' + result.code) + '）。';
     }
     if (session.phase === 'idle' && !session.terminal && this.sessions.get(session.service.id) === session) {
       this.sessions.delete(session.service.id);

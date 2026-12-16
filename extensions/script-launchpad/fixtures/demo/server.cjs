@@ -3,7 +3,7 @@ const { existsSync, readFileSync, writeFileSync } = require('node:fs');
 const { randomUUID } = require('node:crypto');
 const { join } = require('node:path');
 
-const fixture = process.env.DEV_LAUNCHER_FIXTURE_DIR;
+const fixture = process.env.SCRIPT_LAUNCHPAD_FIXTURE_DIR;
 const optionsPath = fixture && join(fixture, 'server-options.json');
 const options = optionsPath && existsSync(optionsPath) && readFileSync(optionsPath, 'utf8');
 const { port = 0 } = options ? JSON.parse(options) : {};

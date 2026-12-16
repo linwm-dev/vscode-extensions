@@ -234,7 +234,7 @@ importers:
         specifier: 10.8.2
         version: 10.8.2
 
-  extensions/local-dev-launcher:
+  extensions/script-launchpad:
     devDependencies:
       '@types/node':
         specifier: 'catalog:'

@@ -15,7 +15,7 @@ const runCommand = async (name: string) => {
   let timer: NodeJS.Timeout | undefined;
   try {
     await Promise.race([
-      vscode.commands.executeCommand('devLauncher.' + name),
+      vscode.commands.executeCommand('scriptLaunchpad.' + name),
       new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(new Error('Command timed out: ' + name)), 15_000);
       }),
@@ -58,11 +58,11 @@ const started = (path: string, previous?: FixtureState) => until('service starte
 });
 
 export const run = async (): Promise<void> => {
-  const directory = process.env.DEV_LAUNCHER_FIXTURE_DIR;
+  const directory = process.env.SCRIPT_LAUNCHPAD_FIXTURE_DIR;
   ok(directory);
   const stateFile = join(directory, 'service.json');
   const checks: string[] = [];
-  const extension = vscode.extensions.getExtension('linwm.local-dev-launcher');
+  const extension = vscode.extensions.getExtension('linwm.script-launchpad');
   ok(extension);
   await extension.activate();
   await runCommand('refresh');

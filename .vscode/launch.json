@@ -35,15 +35,15 @@
       "preLaunchTask": "watch:symbolgo"
     },
     {
-      "name": "运行 Local Dev Launcher",
+      "name": "运行 Script Launchpad",
       "type": "extensionHost",
       "request": "launch",
       "args": [
-        "--extensionDevelopmentPath=${workspaceFolder}/extensions/local-dev-launcher",
-        "${workspaceFolder}/extensions/local-dev-launcher/fixtures/demo"
+        "--extensionDevelopmentPath=${workspaceFolder}/extensions/script-launchpad",
+        "${workspaceFolder}/extensions/script-launchpad/fixtures/demo"
       ],
-      "outFiles": ["${workspaceFolder}/extensions/local-dev-launcher/dist/**/*.js"],
-      "preLaunchTask": "build:local-dev-launcher"
+      "outFiles": ["${workspaceFolder}/extensions/script-launchpad/dist/**/*.js"],
+      "preLaunchTask": "build:script-launchpad"
     }
   ]
 }

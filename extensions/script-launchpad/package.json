@@ -1,0 +1,116 @@
+{
+  "name": "script-launchpad",
+  "displayName": "Script Launchpad",
+  "description": "在活动栏发现并管理当前工作区的项目脚本。",
+  "version": "0.1.0",
+  "publisher": "linwm",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/lwm-xiaoxia/vscode-extensions.git",
+    "directory": "extensions/script-launchpad"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": ["Other"],
+  "keywords": ["dev server", "npm scripts", "monorepo", "vite"],
+  "main": "./dist/extension.js",
+  "extensionKind": ["ui"],
+  "capabilities": {
+    "virtualWorkspaces": false,
+    "untrustedWorkspaces": {
+      "supported": false
+    }
+  },
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "scriptLaunchpad",
+          "title": "项目脚本",
+          "icon": "resources/services.svg"
+        }
+      ]
+    },
+    "views": {
+      "scriptLaunchpad": [
+        { "id": "scriptLaunchpad.scripts", "name": "脚本", "type": "webview" }
+      ]
+    },
+    "commands": [
+      { "command": "scriptLaunchpad.start", "title": "启动脚本", "category": "项目脚本", "icon": "$(play)" },
+      { "command": "scriptLaunchpad.switchEnvironment", "title": "选择环境并启动", "category": "项目脚本" },
+      { "command": "scriptLaunchpad.stop", "title": "停止脚本", "category": "项目脚本", "icon": "$(debug-stop)" },
+      { "command": "scriptLaunchpad.restart", "title": "重启脚本", "category": "项目脚本", "icon": "$(refresh)" },
+      { "command": "scriptLaunchpad.open", "title": "打开访问地址", "category": "项目脚本", "icon": "$(link-external)" },
+      { "command": "scriptLaunchpad.copy", "title": "复制访问地址", "category": "项目脚本" },
+      { "command": "scriptLaunchpad.showTerminal", "title": "查看脚本终端", "category": "项目脚本", "icon": "$(terminal)" },
+      { "command": "scriptLaunchpad.refresh", "title": "刷新脚本列表", "category": "项目脚本", "icon": "$(refresh)" },
+      { "command": "scriptLaunchpad.stopAll", "title": "停止全部脚本", "category": "项目脚本", "icon": "$(debug-stop)" }
+    ],
+    "configuration": {
+      "title": "项目脚本",
+      "properties": {
+        "scriptLaunchpad.exclude": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": [],
+          "scope": "resource",
+          "description": "隐藏指定包。可填包名或相对工作区文件夹的目录，根包用 . 表示。"
+        },
+        "scriptLaunchpad.scripts": {
+          "type": "object",
+          "additionalProperties": { "type": "array", "items": { "type": "string" } },
+          "default": {},
+          "scope": "resource",
+          "description": "按包名或相对目录指定可启动的 package.json 脚本。未指定的包自动发现全部脚本。"
+        },
+        "scriptLaunchpad.envLabels": {
+          "type": "object",
+          "additionalProperties": { "type": "string" },
+          "default": {},
+          "scope": "resource",
+          "description": "为环境名设置显示名称。"
+        },
+        "scriptLaunchpad.skipEnvPickWhenRemembered": {
+          "type": "boolean",
+          "default": false,
+          "scope": "resource",
+          "description": "常规启动时直接使用仍然可用的上次环境。「选择环境并启动」始终可更换环境。"
+        },
+        "scriptLaunchpad.openBrowserOnReady": {
+          "type": "boolean",
+          "default": false,
+          "scope": "resource",
+          "description": "识别到访问地址后自动打开浏览器。"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node ../../scripts/build-extension.mjs",
+    "watch": "node ../../scripts/build-extension.mjs --watch",
+    "typecheck": "tsc -p tsconfig.test.json --noEmit",
+    "compile-tests": "tsc -p tsconfig.test.json",
+    "test:unit": "pnpm run compile-tests && node --test \"out/test/*.test.js\"",
+    "test:integration": "pnpm run compile-tests && pnpm run build && node scripts/run-integration.mjs",
+    "vscode:prepublish": "pnpm run build",
+    "package": "vsce package --no-dependencies"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "@types/vscode": "1.85.0",
+    "@vscode/test-electron": "catalog:",
+    "tinyglobby": "0.2.17",
+    "yaml": "2.9.1"
+  },
+  "files": [
+    "dist/extension.js",
+    "resources/services.svg",
+    "resources/services-view.js",
+    "resources/services-view.css",
+    "LICENSE",
+    "CHANGELOG.md"
+  ]
+}

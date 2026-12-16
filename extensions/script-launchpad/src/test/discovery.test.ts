@@ -31,7 +31,7 @@ test('discovers a root script and uses explicit manager metadata before locks', 
   equal(services[0].manager, 'yarn');
   equal(services[0].groupName, folder.name);
   equal(services[0].relativePath, '.');
-  deepStrictEqual(services[0].scripts.map(({ environment }) => environment), ['dev', 'test']);
+  deepStrictEqual(services[0].scripts.map(({ environment }) => environment), ['dev', 'build', 'test']);
   deepStrictEqual(warnings, []);
 });
 
@@ -53,7 +53,8 @@ test('honors pnpm workspace globs, negative patterns, and package overrides', as
   });
   deepStrictEqual(services.map(({ name, manager, scripts }) => [name, manager, scripts.map(({ name }) => name)]), [
     ['app-main', 'pnpm', ['dev:test']],
-    ['app-second', 'npm', ['dev', 'dev:test']],
+    ['app-second', 'npm', ['dev', 'build', 'dev:test']],
+    ['private-lib', 'pnpm', ['build']],
   ]);
 });
 
@@ -72,7 +73,7 @@ test('reads package.json workspaces and keeps valid apps when a sibling manifest
 
 test('accepts only present script names that can be passed as literal arguments', () => {
   const scripts = { ...app.scripts, 'dev:& calculate': 'echo test', 'dev:blank': {} };
-  deepStrictEqual(selectScripts(scripts).map(({ name }) => name), ['dev', 'dev:test']);
+  deepStrictEqual(selectScripts(scripts).map(({ name }) => name), ['dev', 'build', 'dev:test']);
   deepStrictEqual(selectScripts(scripts, ['missing', 'build', 'build']).map(({ name }) => name), ['build']);
   deepStrictEqual(selectScripts(scripts, []), []);
 });

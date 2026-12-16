@@ -6,7 +6,7 @@ VS Code 扩展工作区。根目录管理开发工具和依赖锁文件，各扩
 | --- | --- | --- |
 | [I18nTrace](extensions/i18n-trace/README.md) | `linwm.i18n-trace` | 在源码中显示 i18n 译文并按译文反查 |
 | [SymbolGo](extensions/symbolgo/README.md) | `linwm.symbolgo` | JS、TS、Vue 和样式符号增强跳转 |
-| [Local Dev Launcher](extensions/local-dev-launcher/README.md) | `linwm.local-dev-launcher` | 发现并管理本地工作区的开发服务 |
+| [Script Launchpad](extensions/script-launchpad/README.md) | `linwm.script-launchpad` | 发现并管理本地工作区的项目脚本 |
 
 ## 本地开发
 
@@ -21,7 +21,7 @@ pnpm package
 
 - `pnpm check` 运行 ESLint、类型检查和可在 Node.js 中运行的单测。
 - `pnpm test:integration` 下载并启动隔离的 VS Code Extension Host。默认覆盖支持下限 `1.85.0`。将 `VSCODE_TEST_VERSION` 设为 `stable` 可覆盖最新稳定版。Linux 无桌面时用 `xvfb-run -a pnpm test:integration`。
-- 打开仓库根目录，按 `F5` 可选择 I18nTrace 单项目、多根工作区、SymbolGo 或 Local Dev Launcher 的调试入口。
+- 打开仓库根目录，按 `F5` 可选择 I18nTrace 单项目、多根工作区、SymbolGo 或 Script Launchpad 的调试入口。
 - 用 `pnpm --filter i18n-trace watch` 或 `pnpm --filter symbolgo package` 只操作目标扩展。VSIX 默认输出到对应扩展目录。
 
 ## 接入新项目

@@ -76,9 +76,12 @@ const stringArray = (value: unknown): string[] =>
 export const isScriptName = (name: string): boolean =>
   /^[a-zA-Z0-9_][a-zA-Z0-9_.:@/-]*$/.test(name);
 
+// Without an explicit override every script in the manifest is launchable, so
+// one-off scripts such as build or test are listed next to long-running dev
+// servers. `dev` stays first because it is the script most workspaces start.
 export const selectScripts = (scripts: unknown, override?: readonly string[]): LaunchScript[] => {
   const entries = record(scripts);
-  const names = override ?? Object.keys(entries).filter((name) => /^dev(?::.+)?$/.test(name));
+  const names = override ?? Object.keys(entries);
   return [...new Set(names)]
     .filter((name) => isScriptName(name) && typeof present(entries, name) === 'string')
     .sort((left, right) => {

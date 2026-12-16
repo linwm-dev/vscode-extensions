@@ -155,7 +155,7 @@ export class DevProcess {
       await Promise.race([
         this.closed,
         new Promise<never>((_, reject) => {
-          deadline = setTimeout(() => reject(new Error('等待服务退出超时。')), STOP_TIMEOUT_MS);
+          deadline = setTimeout(() => reject(new Error('等待脚本退出超时。')), STOP_TIMEOUT_MS);
         }),
       ]);
     } finally {

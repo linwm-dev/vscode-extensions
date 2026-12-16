@@ -4,20 +4,23 @@ import {
   ignoredDirectories, packageWatchPattern, scanFolder, type LaunchScript, type Service,
 } from './discovery';
 import { isActive, openAddress, ServiceRunner, serviceSettings } from './runner';
-import { isService, scriptLabel, ServicesTree, type TreeEntry } from './tree';
+import { commandsForService, type ServiceCommand } from './serviceCommands';
+import { scriptLabel, ServicesView, servicesViewId } from './servicesView';
 
-const ID = 'devLauncher';
+const ID = 'scriptLaunchpad';
 const lastScriptKey = (id: string): string => ID + '.lastScript.' + id;
 let shutdown: (() => Promise<void>) | undefined;
+type ServiceTarget = string | Pick<Service, 'id'>;
 
 export const activate = (context: vscode.ExtensionContext): void => {
-  const log = vscode.window.createOutputChannel('本地服务');
+  const log = vscode.window.createOutputChannel('项目脚本');
   const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left);
-  status.command = ID + '.services.focus';
-  status.tooltip = '打开本地服务视图';
+  status.command = servicesViewId + '.focus';
+  status.tooltip = '打开项目脚本视图';
 
   let catalog = new Map<string, Service>();
   let disposed = false;
+  let scanning = false;
   const eligible = () => vscode.workspace.isTrusted && !vscode.env.remoteName;
   const localFolders = () => (vscode.workspace.workspaceFolders ?? []).filter(({ uri }) => uri.scheme === 'file');
   const remembered = (id: string) => context.workspaceState.get<string>(lastScriptKey(id));
@@ -31,31 +34,26 @@ export const activate = (context: vscode.ExtensionContext): void => {
     return [...available.values()];
   };
 
-  let previouslyActive = false;
   const refreshView = () => {
     if (disposed) return;
-    tree.refresh();
+    view.refresh();
     let running = 0;
-    let active = false;
     for (const session of runner.sessions.values()) {
       if (session.phase === 'running') running++;
-      active ||= isActive(session);
     }
     if (running) {
-      status.text = '$(server-process) ' + running + ' 个服务运行中';
+      status.text = '$(server-process) ' + running + ' 个脚本运行中';
       status.show();
     } else {
       status.hide();
     }
-    if (active !== previouslyActive) {
-      previouslyActive = active;
-      void vscode.commands.executeCommand('setContext', ID + '.hasActiveServices', active);
-    }
   };
   const runner = new ServiceRunner(refreshView);
-  const tree = new ServicesTree(services, runner.sessions, remembered);
-  const view = vscode.window.createTreeView(ID + '.services', { treeDataProvider: tree });
-  if (vscode.env.remoteName) view.message = '请在本地编辑器窗口中启动服务。';
+  const availableCommands = (id: string) => commandsForService(runner.sessions.get(id), catalog.has(id));
+  const view = new ServicesView(context.extensionUri, services, runner.sessions, remembered, () => ({
+    scanning,
+    message: vscode.env.remoteName ? '请在本地编辑器窗口中启动脚本。' : undefined,
+  }), availableCommands);
 
   let scanVersion = 0;
   let scanned = Promise.resolve();
@@ -63,6 +61,8 @@ export const activate = (context: vscode.ExtensionContext): void => {
     if (disposed || !eligible()) return scanned;
 
     const version = ++scanVersion;
+    scanning = true;
+    view.refresh();
     scanned = scanned.then(async () => {
       if (disposed || version !== scanVersion) return;
       const folders = localFolders();
@@ -92,8 +92,12 @@ export const activate = (context: vscode.ExtensionContext): void => {
         }
       }
       catalog = discovered;
-      refreshView();
-    }).catch((error: unknown) => log.appendLine('扫描失败。' + String(error)));
+    }).catch((error: unknown) => log.appendLine('扫描失败。' + String(error))).finally(() => {
+      if (version === scanVersion) {
+        scanning = false;
+        refreshView();
+      }
+    });
     return scanned;
   };
 
@@ -121,23 +125,25 @@ export const activate = (context: vscode.ExtensionContext): void => {
   };
 
   const chooseService = async (
-    entry: TreeEntry | undefined,
-    available: (service: Service) => boolean,
+    entry: ServiceTarget | undefined,
+    name: ServiceCommand,
   ): Promise<Service | undefined> => {
     await scanned;
-    if (entry && typeof entry === 'object' && isService(entry)) {
-      return services().find((service) => service.id === entry.id && available(service));
+    const available = (service: Service) => availableCommands(service.id).includes(name);
+    if (entry !== undefined) {
+      const id = typeof entry === 'string' ? entry : entry?.id;
+      return services().find((service) => service.id === id && available(service));
     }
 
     const choices = services().filter(available);
     if (!choices.length) {
-      void vscode.window.showInformationMessage('没有可执行此操作的服务。');
+      void vscode.window.showInformationMessage('没有可执行此操作的脚本。');
       return;
     }
     if (choices.length === 1) return choices[0];
     return (await vscode.window.showQuickPick(choices.map((service) => ({
       service, label: service.name, description: service.groupName + ' · ' + service.relativePath,
-    })), { placeHolder: '选择本地服务', matchOnDescription: true }))?.service;
+    })), { placeHolder: '选择项目脚本', matchOnDescription: true }))?.service;
   };
 
   const chooseScript = async (service: Service, force: boolean): Promise<LaunchScript | undefined> => {
@@ -151,22 +157,20 @@ export const activate = (context: vscode.ExtensionContext): void => {
       script, label: scriptLabel(service, script),
       description: script.name === last ? '上次使用 · ' + script.name : script.name,
     }));
-    return (await vscode.window.showQuickPick(choices, { placeHolder: '选择 ' + service.name + ' 的启动环境' }))?.script;
+    return (await vscode.window.showQuickPick(choices, { placeHolder: '选择 ' + service.name + ' 要运行的脚本' }))?.script;
   };
 
   const locked = new Set<string>();
-  const launch = async (entry: TreeEntry | undefined, force: boolean, restart: boolean) => {
-    const service = await chooseService(entry, (item) => {
-      const session = runner.sessions.get(item.id);
-      return restart ? session?.phase === 'running' || session?.phase === 'failed' : !isActive(session);
-    });
+  const launch = async (entry: ServiceTarget | undefined, name: 'start' | 'switchEnvironment' | 'restart') => {
+    const service = await chooseService(entry, name);
     if (!service || locked.has(service.id)) return;
     locked.add(service.id);
     try {
       const previous = runner.sessions.get(service.id);
+      const restart = name === 'restart';
       const script = restart && previous
         ? service.scripts.find((candidate) => candidate.name === previous.script.name) ?? await chooseScript(service, true)
-        : await chooseScript(service, force);
+        : await chooseScript(service, name === 'switchEnvironment');
       if (!eligible() || !script || disposed) return;
       if (!catalog.get(service.id)?.scripts.some((candidate) => candidate.name === script.name)) {
         void vscode.window.showWarningMessage('启动脚本已变化，请刷新列表后重新选择。');
@@ -184,8 +188,8 @@ export const activate = (context: vscode.ExtensionContext): void => {
     }
   };
 
-  const command = (name: string, action: (entry?: TreeEntry) => Promise<void>) =>
-    vscode.commands.registerCommand(ID + '.' + name, async (entry?: TreeEntry) => {
+  const command = (name: string, action: (entry?: ServiceTarget) => Promise<void>) =>
+    vscode.commands.registerCommand(ID + '.' + name, async (entry?: ServiceTarget) => {
       if (disposed || !eligible()) return;
       try {
         await action(entry);
@@ -194,30 +198,34 @@ export const activate = (context: vscode.ExtensionContext): void => {
       }
     });
 
-  context.subscriptions.push(log, status, tree, view,
-    command('start', (entry) => launch(entry, false, false)),
-    command('switchEnvironment', (entry) => launch(entry, true, false)),
-    command('restart', (entry) => launch(entry, false, true)),
+  context.subscriptions.push(log, status,
+    vscode.window.registerWebviewViewProvider(servicesViewId, view),
+    command('start', (entry) => launch(entry, 'start')),
+    command('switchEnvironment', (entry) => launch(entry, 'switchEnvironment')),
+    command('restart', (entry) => launch(entry, 'restart')),
     command('refresh', scan),
     command('stopAll', () => runner.stopAll()),
     command('stop', async (entry) => {
-      const service = await chooseService(entry, (item) => isActive(runner.sessions.get(item.id)));
+      const service = await chooseService(entry, 'stop');
       const session = service && runner.sessions.get(service.id);
       if (session) await runner.stop(session);
     }),
     command('showTerminal', async (entry) => {
-      const service = await chooseService(entry, (item) => Boolean(runner.sessions.get(item.id)?.terminal));
+      const service = await chooseService(entry, 'showTerminal');
       if (service) runner.sessions.get(service.id)?.terminal?.show();
     }),
     command('open', async (entry) => {
-      const service = await chooseService(entry, (item) => Boolean(runner.sessions.get(item.id)?.address));
+      const service = await chooseService(entry, 'open');
       const address = service && runner.sessions.get(service.id)?.address;
-      if (address && !(await openAddress(address))) throw new Error('无法打开服务地址。');
+      if (address && !(await openAddress(address))) throw new Error('无法打开访问地址。');
     }),
     command('copy', async (entry) => {
-      const service = await chooseService(entry, (item) => Boolean(runner.sessions.get(item.id)?.address));
+      const service = await chooseService(entry, 'copy');
       const address = service && runner.sessions.get(service.id)?.address;
-      if (address) await vscode.env.clipboard.writeText(address);
+      if (address) {
+        await vscode.env.clipboard.writeText(address);
+        vscode.window.setStatusBarMessage('已复制访问地址', 2500);
+      }
     }),
     vscode.workspace.onDidChangeWorkspaceFolders(watchFolders),
     vscode.workspace.onDidGrantWorkspaceTrust(watchFolders),

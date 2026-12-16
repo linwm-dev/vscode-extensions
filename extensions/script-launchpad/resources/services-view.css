@@ -1,0 +1,505 @@
+:root {
+  color-scheme: light dark;
+}
+
+body {
+  --surface: var(--vscode-sideBar-background, #181a20);
+  --card: var(--vscode-editorWidget-background, #23262f);
+  --border: color-mix(in srgb, var(--vscode-foreground, #e9edf4) 14%, transparent);
+  --muted: var(--vscode-descriptionForeground, #a5adbd);
+  --foreground: var(--vscode-foreground, #e9edf4);
+  --accent: var(--vscode-textLink-foreground, #8ba8ff);
+  --healthy: var(--vscode-testing-iconPassed, #57c99b);
+  --warning: var(--vscode-editorWarning-foreground, #e0ab4c);
+  --danger: var(--vscode-errorForeground, #ed7a83);
+  --environment: var(--vscode-terminal-ansiMagenta, #b5a1ff);
+  --hover: var(--vscode-toolbar-hoverBackground, #343a47);
+  --focus: var(--vscode-focusBorder, #85a5ff);
+  display: flow-root;
+  margin: 0;
+  padding: 0 12px 16px;
+  color: var(--foreground);
+  background: var(--surface);
+  font: var(--vscode-font-weight, 400) var(--vscode-font-size, 13px)/1.45 var(--vscode-font-family, system-ui);
+}
+
+body.vscode-light {
+  --healthy: color-mix(in srgb, var(--vscode-testing-iconPassed, #21875d) 45%, #176244);
+  --warning: color-mix(in srgb, var(--vscode-editorWarning-foreground, #925800) 50%, #704700);
+  --danger: color-mix(in srgb, var(--vscode-errorForeground, #a4243e) 50%, #8d2138);
+  --environment: color-mix(in srgb, var(--vscode-terminal-ansiMagenta, #7947af) 52%, #563975);
+}
+
+body:is(.vscode-high-contrast, .vscode-high-contrast-light) {
+  --border: var(--vscode-contrastBorder, var(--foreground));
+  --muted: var(--foreground);
+  --accent: var(--foreground);
+  --healthy: var(--foreground);
+  --warning: var(--foreground);
+  --danger: var(--foreground);
+  --environment: var(--foreground);
+}
+
+button,
+summary {
+  font: inherit;
+}
+
+.toolbar {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  min-height: 32px;
+  margin: 0 0 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.summary {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.summary.live {
+  color: var(--healthy);
+}
+
+.summary.live::before,
+.service-status::before {
+  display: inline-block;
+  flex: 0 0 6px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  content: '';
+}
+
+.summary.live::before {
+  margin-inline-end: 6px;
+  vertical-align: 2px;
+}
+
+.toolbar-actions {
+  display: flex;
+  gap: 4px;
+  margin-inline-start: auto;
+}
+
+.group + .group {
+  margin-top: 10px;
+}
+
+.disclosure {
+  display: grid;
+  grid-template-columns: 9px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  border-radius: 5px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.disclosure::-webkit-details-marker {
+  display: none;
+}
+
+.disclosure:focus-visible {
+  outline: 1px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.chevron {
+  width: 5px;
+  height: 5px;
+  margin-inline-start: 1px;
+  border-block-end: 1px solid currentColor;
+  border-inline-end: 1px solid currentColor;
+  color: var(--muted);
+  transform: rotate(-45deg);
+}
+
+details[open] > .disclosure > .chevron {
+  transform: translateY(-1px) rotate(45deg);
+}
+
+.group-heading {
+  min-height: 28px;
+  padding: 1px 5px;
+}
+
+.group-heading:hover,
+.card-heading:hover {
+  background: var(--hover);
+}
+
+.group-name {
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.group-count {
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 4px;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--foreground) 7%, transparent);
+  font-size: 11px;
+  line-height: 16px;
+  text-align: center;
+}
+
+.group-count.live {
+  color: var(--healthy);
+}
+
+.card {
+  --phase-color: var(--muted);
+  position: relative;
+  min-width: 0;
+  padding: 11px 10px 9px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--card);
+}
+
+.card + .card {
+  margin-top: 8px;
+}
+
+.group-heading + .card {
+  margin-top: 5px;
+}
+
+.card:has(.more[open]) {
+  z-index: 1;
+}
+
+.card[data-phase="running"] {
+  --phase-color: var(--healthy);
+  border-color: color-mix(in srgb, var(--healthy) 40%, var(--border));
+  background: linear-gradient(120deg, color-mix(in srgb, var(--healthy) 8%, var(--card)), var(--card) 72%);
+}
+
+.card[data-phase="starting"],
+.card[data-phase="stopping"] {
+  --phase-color: var(--warning);
+}
+
+.card[data-phase="failed"] {
+  --phase-color: var(--danger);
+}
+
+.card[data-phase="finished"] {
+  --phase-color: var(--healthy);
+}
+
+.card-heading {
+  min-height: 25px;
+  margin: -3px -4px 0;
+  padding: 2px 4px;
+}
+
+.service-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--foreground);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.service-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  color: var(--phase-color);
+  background: color-mix(in srgb, var(--phase-color) 11%, transparent);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+[data-phase="idle"] .service-status::before {
+  box-sizing: border-box;
+  border: 1px solid currentColor;
+  background: none;
+}
+
+[data-phase="running"] .service-status::before {
+  box-shadow: 0 0 6px color-mix(in srgb, currentColor 60%, transparent);
+}
+
+[data-phase="starting"] .service-status::before,
+[data-phase="stopping"] .service-status::before {
+  animation: status-pulse 1.25s ease-in-out infinite alternate;
+}
+
+.environment {
+  display: table;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin: 5px 0 0;
+  padding: 1px 6px;
+  border-radius: 4px;
+  overflow-wrap: anywhere;
+  color: var(--environment);
+  background: color-mix(in srgb, var(--environment) 10%, transparent);
+  font-size: 11px;
+}
+
+.endpoint {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 10px;
+  padding: 3px 4px 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--surface) 68%, var(--card));
+}
+
+.endpoint-value {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  overflow-wrap: anywhere;
+  color: var(--foreground);
+  background: transparent;
+  font: 11px/1.5 var(--vscode-editor-font-family, monospace);
+}
+
+.card-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.card:has(> .card-disclosure[open]) .when-collapsed {
+  display: none;
+}
+
+.service-path {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.button {
+  display: inline-flex;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: center;
+  min-height: 26px;
+  padding: 2px 7px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  color: var(--foreground);
+  background: transparent;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.button:hover:enabled,
+.more > summary:hover,
+.more[open] > summary {
+  background: var(--hover);
+}
+
+.button:focus-visible {
+  outline: 1px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.button:disabled {
+  opacity: .6;
+  cursor: default;
+}
+
+.button.primary {
+  border-color: color-mix(in srgb, var(--accent) 24%, var(--border));
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 11%, transparent);
+  font-weight: 600;
+}
+
+.button.primary:hover:enabled {
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+.button.stop {
+  color: var(--danger);
+}
+
+.icon-button {
+  width: 28px;
+  padding-inline: 0;
+}
+
+.icon-refresh {
+  font-size: 18px;
+  line-height: 1;
+}
+
+.refreshing .icon-refresh {
+  animation: spin 1s linear infinite;
+}
+
+.icon-fold {
+  display: inline-grid;
+  justify-items: center;
+  gap: 3px;
+}
+
+.icon-fold::before,
+.icon-fold::after {
+  width: 5px;
+  height: 5px;
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  content: '';
+}
+
+.icon-fold::before,
+.expand .icon-fold::after {
+  transform: rotate(45deg);
+}
+
+.icon-fold::after,
+.expand .icon-fold::before {
+  transform: rotate(-135deg);
+}
+
+.icon-copy {
+  position: relative;
+  width: 14px;
+  height: 14px;
+}
+
+.icon-copy::before,
+.icon-copy::after {
+  position: absolute;
+  width: 7px;
+  height: 8px;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+  content: '';
+}
+
+.icon-copy::before {
+  inset: 0 auto auto 0;
+}
+
+.icon-copy::after {
+  inset: 3px auto auto 3px;
+  background: var(--card);
+}
+
+.more {
+  position: relative;
+  margin-inline-start: auto;
+}
+
+.more > summary {
+  list-style: none;
+}
+
+.more > summary::-webkit-details-marker {
+  display: none;
+}
+
+.more-panel {
+  position: absolute;
+  z-index: 1;
+  inset: calc(100% + 4px) 0 auto auto;
+  display: grid;
+  min-width: max-content;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card);
+  box-shadow: 0 5px 16px var(--vscode-widget-shadow, #0005);
+}
+
+.more-panel .button {
+  justify-content: flex-start;
+}
+
+.empty,
+.message,
+.failure {
+  margin: 8px 0 0;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.empty {
+  padding: 10px 8px;
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+}
+
+.failure {
+  color: var(--danger);
+}
+
+body:is(.vscode-high-contrast, .vscode-high-contrast-light) .card[data-phase="running"] {
+  border-color: var(--border);
+  background: var(--card);
+}
+
+body:is(.vscode-high-contrast, .vscode-high-contrast-light) .button {
+  border-color: var(--border);
+}
+
+@media (max-width: 220px) {
+  .toolbar,
+  .card-actions {
+    gap: 3px;
+  }
+
+  .button {
+    padding-inline: 5px;
+  }
+
+  .icon-button {
+    width: 24px;
+    padding-inline: 0;
+  }
+}
+
+@keyframes status-pulse {
+  from { opacity: .48; }
+  to { opacity: 1; }
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+body.vscode-reduce-motion .service-status::before,
+body.vscode-reduce-motion .icon-refresh {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .service-status::before,
+  .icon-refresh {
+    animation: none !important;
+  }
+}

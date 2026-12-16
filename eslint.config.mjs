@@ -12,6 +12,8 @@ export default defineConfig([
     '**/test-fixtures/**',
     '**/test-project-fixtures/**',
     'artifacts/**',
+    // Tool runtime output that ships its own .gitignore.
+    '.github/modernize/.runtime/**',
   ]),
   {
     files: ['**/*.{js,mjs,cjs}'],

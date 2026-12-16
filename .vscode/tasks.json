@@ -2,10 +2,10 @@
   "version": "2.0.0",
   "tasks": [
     {
-      "label": "build:local-dev-launcher",
+      "label": "build:script-launchpad",
       "type": "shell",
       "command": "pnpm",
-      "args": ["--filter", "local-dev-launcher", "build"],
+      "args": ["--filter", "script-launchpad", "build"],
       "problemMatcher": []
     },
     {
