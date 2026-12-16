@@ -33,6 +33,17 @@
       ],
       "outFiles": ["${workspaceFolder}/extensions/symbolgo/dist/**/*.js"],
       "preLaunchTask": "watch:symbolgo"
+    },
+    {
+      "name": "运行 Local Dev Launcher",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": [
+        "--extensionDevelopmentPath=${workspaceFolder}/extensions/local-dev-launcher",
+        "${workspaceFolder}/extensions/local-dev-launcher/fixtures/demo"
+      ],
+      "outFiles": ["${workspaceFolder}/extensions/local-dev-launcher/dist/**/*.js"],
+      "preLaunchTask": "build:local-dev-launcher"
     }
   ]
 }

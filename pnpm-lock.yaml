@@ -234,6 +234,24 @@ importers:
         specifier: 10.8.2
         version: 10.8.2
 
+  extensions/local-dev-launcher:
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 18.19.130
+      '@types/vscode':
+        specifier: 1.85.0
+        version: 1.85.0
+      '@vscode/test-electron':
+        specifier: 'catalog:'
+        version: 2.5.2(supports-color@9.4.0)
+      tinyglobby:
+        specifier: 0.2.17
+        version: 0.2.17
+      yaml:
+        specifier: 2.9.1
+        version: 2.9.1
+
   extensions/symbolgo:
     devDependencies:
       '@types/node':

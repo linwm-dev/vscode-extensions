@@ -2,6 +2,13 @@
   "version": "2.0.0",
   "tasks": [
     {
+      "label": "build:local-dev-launcher",
+      "type": "shell",
+      "command": "pnpm",
+      "args": ["--filter", "local-dev-launcher", "build"],
+      "problemMatcher": []
+    },
+    {
       "label": "watch:i18n-trace",
       "type": "shell",
       "command": "pnpm",
