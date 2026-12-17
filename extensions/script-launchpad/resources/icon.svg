@@ -1,10 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
   <!-- Source of icon.png, the extension icon shown in the Extensions view and
        the Marketplace. Render it to a 256 × 256 PNG after changing it.
-       The shape is the activity bar icon (services.svg) on a tile in the
-       view's running green (#21875d). -->
-  <rect width="128" height="128" rx="28" fill="#21875d"/>
-  <g transform="translate(64 64) scale(5) translate(-12 -12)" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+       The shape is the activity bar icon (services.svg) as green lines on a
+       transparent background. #2ea36f lies between the view's running greens
+       (#73c991 dark, #21875d light), so it reads on both theme kinds. -->
+  <g transform="translate(64 64) scale(5.3) translate(-12 -12)" fill="none" stroke="#2ea36f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
     <g transform="translate(15.2 8.8) rotate(45)">
       <path d="M0-7.2C2.5-5.3 3.1-2.3 3.1.6V3.8H-3.1V.6C-3.1-2.3-2.5-5.3 0-7.2Z"/>
       <circle cx="0" cy="-1.6" r="1.2"/>
