@@ -2,7 +2,7 @@
   "name": "script-launchpad",
   "displayName": "Script Launchpad",
   "description": "在活动栏发现并管理当前工作区的项目脚本。",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "publisher": "linwm",
   "license": "MIT",
   "repository": {
