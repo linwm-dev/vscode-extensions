@@ -9,20 +9,16 @@
   const stopAll = document.getElementById('stop-all');
   const foldGroups = document.getElementById('fold-groups');
 
-  // Fold choices and the filter text survive while the view is hidden. Old
-  // fold keys from an earlier card layout simply never match again.
+  // Every visit starts fully folded, so leaving the view and coming back
+  // resets it. Only the filter text is remembered.
   const saved = vscode.getState();
-  const folds = {
-    group: new Map(saved?.groups ?? []),
-    card: new Map(saved?.cards ?? []),
-    type: new Map(saved?.types ?? []),
-  };
+  const folds = { group: new Map(), card: new Map(), type: new Map() };
   let query = typeof saved?.query === 'string' ? saved.query : '';
   filter.value = query;
   let lastState;
   let ticker;
 
-  const saveState = () => vscode.setState({ groups: [...folds.group], cards: [...folds.card], types: [...folds.type], query });
+  const saveState = () => vscode.setState({ query });
 
   // Inline SVG keeps the webview free of an icon font. Every icon draws with
   // currentColor, so it follows the theme like text does.
@@ -201,8 +197,8 @@
     return line;
   };
 
-  // Everything starts folded; a choice made earlier wins, and a filter opens
-  // every fold that holds a match.
+  // Everything starts folded; a choice made in this visit wins, and a filter
+  // opens every fold that holds a match.
   const disclosure = (kind, id, className, forced) => {
     const details = node('details', className);
     details.open = forced || (folds[kind].get(id) ?? false);
