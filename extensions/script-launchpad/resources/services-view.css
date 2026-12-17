@@ -452,6 +452,14 @@ body:is(.vscode-high-contrast, .vscode-high-contrast-light) .avatar-letter {
   --glow: color-mix(in srgb, var(--accent) 50%, transparent);
 }
 
+/* A script running outside the extension: a calm, static accent border, so
+   it reads as live without claiming to be managed here. */
+.type-card.has-external:not(.has-live, .has-pending) {
+  --edge-from: color-mix(in srgb, var(--accent-2) 70%, transparent);
+  --edge-to: color-mix(in srgb, var(--accent-2) 20%, var(--line));
+  --wash: color-mix(in srgb, var(--accent-2) 8%, var(--tile));
+}
+
 .type-card.has-failed {
   --edge-from: color-mix(in srgb, var(--danger) 70%, transparent);
   --edge-to: color-mix(in srgb, var(--danger) 20%, var(--line));
@@ -575,6 +583,10 @@ body:is(.vscode-high-contrast, .vscode-high-contrast-light) .avatar-letter {
   content: '';
 }
 
+.script-row[data-phase="external"] {
+  --phase: var(--accent-2);
+}
+
 .script-row[data-phase="running"],
 .script-row[data-phase="finished"] {
   --phase: var(--healthy);
@@ -610,6 +622,11 @@ body:is(.vscode-high-contrast, .vscode-high-contrast-light) .avatar-letter {
   height: 8px;
   border: 1.5px solid var(--muted);
   border-radius: 50%;
+}
+
+.script-row[data-phase="external"] .status-dot {
+  border: 0;
+  background: var(--phase);
 }
 
 .script-row[data-phase="running"] .status-dot {
@@ -837,4 +854,8 @@ body.vscode-reduce-motion *::before {
     animation: none !important;
     transition: none !important;
   }
+}
+
+.external-note {
+  color: var(--accent-2);
 }

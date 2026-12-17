@@ -3,6 +3,7 @@ import * as vscode from 'vscode';
 import {
   ignoredDirectories, packageWatchPattern, scanFolder, scriptKey, type LaunchScript, type Service,
 } from './discovery';
+import { findExternalRuns, stopExternalRun, type ExternalRun } from './external';
 import { isActive, openAddress, ServiceRunner, serviceSettings } from './runner';
 import { commandsForService, type ServiceCommand } from './serviceCommands';
 import { scriptLabel, ServicesView, servicesViewId } from './servicesView';
@@ -59,14 +60,46 @@ export const activate = (context: vscode.ExtensionContext): void => {
     }
   };
   const runner = new ServiceRunner(refreshView);
+
+  // Scripts already running outside the extension, by script key. The
+  // machine is scanned when the view is shown, after a refresh and before a
+  // start, never in the background.
+  let external = new Map<string, ExternalRun>();
+  let externalScan: Promise<void> | undefined;
+  let externalScannedAt = 0;
+  const RECENT_SCAN_MS = 3_000;
+  const scanExternal = (force = false): Promise<void> => {
+    if (disposed || !eligible()) return Promise.resolve();
+    if (externalScan) return externalScan;
+    if (!force && Date.now() - externalScannedAt < RECENT_SCAN_MS) return Promise.resolve();
+    const targets = [...catalog.values()].map((service) => ({
+      id: service.id,
+      directory: service.directory,
+      scripts: service.scripts.map(({ name, command }) => ({ name, command })),
+      preferNetwork: serviceSettings(service).get('preferNetworkAddress', true),
+    }));
+    const own = [...runner.sessions.values()].flatMap((session) => session.process?.pid ?? []);
+    externalScan = findExternalRuns(targets, own).then((runs) => {
+      external = new Map(runs.map((run) => [scriptKey(run.serviceId, run.scriptName), run]));
+    }, (error: unknown) => {
+      log.appendLine('检测已运行的脚本失败。' + String(error));
+    }).finally(() => {
+      externalScan = undefined;
+      externalScannedAt = Date.now();
+      refreshView();
+    });
+    return externalScan;
+  };
+
   const availableCommands = (serviceId: string, scriptName: string): ServiceCommand[] => commandsForService(
     runner.sessions.get(scriptKey(serviceId, scriptName)),
     catalog.get(serviceId)?.scripts.some((script) => script.name === scriptName) ?? false,
+    external.get(scriptKey(serviceId, scriptName)),
   );
   const view = new ServicesView(context.extensionUri, services, runner.sessions, () => ({
     scanning,
     message: vscode.env.remoteName ? '请在本地编辑器窗口中启动脚本。' : undefined,
-  }), availableCommands, remembered);
+  }), availableCommands, remembered, () => external, () => { void scanExternal(); });
 
   let scanVersion = 0;
   let scanned = Promise.resolve();
@@ -106,6 +139,7 @@ export const activate = (context: vscode.ExtensionContext): void => {
       }
       catalog = discovered;
       view.clearIcons();
+      void scanExternal(true);
     }).catch((error: unknown) => log.appendLine('扫描失败。' + String(error))).finally(() => {
       if (version === scanVersion) {
         scanning = false;
@@ -200,6 +234,23 @@ export const activate = (context: vscode.ExtensionContext): void => {
     try {
       const previous = runner.sessions.get(key);
       if (name === 'restart' && previous) await runner.stop(previous);
+      // A script already running elsewhere would start a second copy, often
+      // on another port, so ask first.
+      if (name !== 'restart' && !isActive(previous)) {
+        await scanExternal(true);
+        const outside = external.get(key);
+        if (outside && !isActive(runner.sessions.get(key))) {
+          const choice = await vscode.window.showWarningMessage(
+            chosen.script.name + ' 已在其他终端运行（' + outside.address + '，进程 ' + outside.pid + '）。',
+            '打开', '再启动一份',
+          );
+          if (choice === '打开') {
+            if (!(await openAddress(outside.address))) throw new Error('无法打开访问地址。');
+            return;
+          }
+          if (choice !== '再启动一份') return;
+        }
+      }
       const latest = catalog.get(chosen.service.id);
       const currentScript = latest?.scripts.find((script) => script.name === chosen.script.name);
       if (!latest || !currentScript) {
@@ -215,9 +266,31 @@ export const activate = (context: vscode.ExtensionContext): void => {
     }
   };
 
-  const sessionOf = async (target: ScriptTarget | undefined, name: ServiceCommand) => {
+  // The extension's own session behind a command and, unless that session is
+  // active, the outside run of the same script. The palette asks only once.
+  const targetOf = async (target: ScriptTarget | undefined, name: ServiceCommand) => {
     const chosen = target ? resolve(target) : await choose(name);
-    return chosen ? runner.sessions.get(scriptKey(chosen.service.id, chosen.script.name)) : undefined;
+    if (!chosen) return {};
+    const key = scriptKey(chosen.service.id, chosen.script.name);
+    const session = runner.sessions.get(key);
+    return { session, outside: isActive(session) ? undefined : external.get(key) };
+  };
+  const sessionOf = async (target: ScriptTarget | undefined, name: ServiceCommand) =>
+    (await targetOf(target, name)).session;
+
+  // Ends a script running outside the extension after the user confirms, and
+  // only if a fresh scan still finds the same process behind it.
+  const stopOutside = async (outside: ExternalRun) => {
+    const confirmed = await vscode.window.showWarningMessage(
+      '停止在其他终端运行的 ' + outside.scriptName + '？将结束进程 ' + outside.pid + ' 及其子进程。',
+      { modal: true }, '停止',
+    );
+    if (confirmed !== '停止') return;
+    await scanExternal(true);
+    const current = external.get(scriptKey(outside.serviceId, outside.scriptName));
+    if (current?.pid !== outside.pid) return;
+    await stopExternalRun(current);
+    await scanExternal(true);
   };
 
   const command = (name: string, action: (target?: ScriptTarget) => Promise<void>) =>
@@ -238,21 +311,24 @@ export const activate = (context: vscode.ExtensionContext): void => {
     command('refresh', scan),
     command('stopAll', () => runner.stopAll()),
     command('stop', async (target) => {
-      const session = await sessionOf(target, 'stop');
-      if (session) await runner.stop(session);
+      const { session, outside } = await targetOf(target, 'stop');
+      if (outside) await stopOutside(outside);
+      else if (session) await runner.stop(session);
     }),
     command('showTerminal', async (target) => {
       const session = await sessionOf(target, 'showTerminal');
       session?.terminal?.show();
     }),
     command('open', async (target) => {
-      const session = await sessionOf(target, 'open');
-      if (session?.address && !(await openAddress(session.address))) throw new Error('无法打开访问地址。');
+      const { session, outside } = await targetOf(target, 'open');
+      const address = outside?.address ?? session?.address;
+      if (address && !(await openAddress(address))) throw new Error('无法打开访问地址。');
     }),
     command('copy', async (target) => {
-      const session = await sessionOf(target, 'copy');
-      if (session?.address) {
-        await vscode.env.clipboard.writeText(session.address);
+      const { session, outside } = await targetOf(target, 'copy');
+      const address = outside?.address ?? session?.address;
+      if (address) {
+        await vscode.env.clipboard.writeText(address);
         vscode.window.setStatusBarMessage('已复制访问地址', 2500);
       }
     }),

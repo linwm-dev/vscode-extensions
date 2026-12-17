@@ -99,7 +99,7 @@ export const createAddressReader = (onAddress: (address: string, kind: AddressKi
 // Among LAN addresses, home and office networks (192.168.x.x) come before
 // 10.x.x.x, and both before 172.16-31.x.x, which is mostly Docker, WSL and
 // Hyper-V virtual adapters that other devices cannot reach.
-const lanRank = (address: string): number => {
+export const lanRank = (address: string): number => {
   const host = new URL(address).hostname;
   if (host.startsWith('192.168.')) return 3;
   if (host.startsWith('10.')) return 2;
@@ -123,6 +123,18 @@ const killWindowsTree = (pid: number): Promise<void> =>
     }, (error) => error ? reject(error) : resolve());
   });
 
+// Ends a process and everything it started. Used for processes the extension
+// did not start, so it never relies on them leading a process group.
+export const stopProcessTree = (pid: number): Promise<void> => {
+  if (process.platform === 'win32') return killWindowsTree(pid);
+  try {
+    process.kill(pid, 'SIGTERM');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ESRCH') return Promise.reject(error);
+  }
+  return Promise.resolve();
+};
+
 const sendGroupSignal = (pid: number, signal: NodeJS.Signals): boolean => {
   try {
     process.kill(-pid, signal);
@@ -140,6 +152,11 @@ export class DevProcess {
   private finished = false;
   private leaderExited = false;
   private stopping?: Promise<void>;
+
+  // The launcher's process id, so a scan for outside runs can skip this tree.
+  get pid(): number | undefined {
+    return this.child.pid;
+  }
 
   constructor(
     directory: string,

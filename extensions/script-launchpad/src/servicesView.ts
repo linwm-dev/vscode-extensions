@@ -4,6 +4,7 @@ import { extname } from 'node:path';
 import * as vscode from 'vscode';
 import { MAX_ICON_BYTES, scriptKey, scriptType, type LaunchScript, type Service } from './discovery';
 import { isActive, serviceSettings, type Session } from './runner';
+import type { ExternalRun } from './external';
 import { isServiceCommand, type ServiceCommand } from './serviceCommands';
 
 export const servicesViewId = 'scriptLaunchpad.scripts';
@@ -27,8 +28,12 @@ interface ScriptRow {
   alias?: string;
   // The package.json script body, shown under the script name.
   command: string;
-  phase: Session['phase'];
+  // external: already running outside the extension, for example in a
+  // terminal the user opened.
+  phase: Session['phase'] | 'external';
   address?: string;
+  // The process id of an outside run.
+  pid?: number;
   detail?: string;
   // Epoch milliseconds of an active script, for its running uptime.
   startedAt?: number;
@@ -86,10 +91,13 @@ export class ServicesView implements vscode.WebviewViewProvider {
     private readonly workspaceState: () => { message?: string; scanning: boolean },
     private readonly commands: (serviceId: string, scriptName: string) => ServiceCommand[],
     private readonly lastScript: (serviceId: string) => string | undefined,
+    private readonly external: () => ReadonlyMap<string, ExternalRun>,
+    private readonly onShow: () => void,
   ) {}
 
   resolveWebviewView(view: vscode.WebviewView): void {
     this.view = view;
+    this.onShow();
     const { webview } = view;
     const resources = vscode.Uri.joinPath(this.extensionUri, 'resources');
     webview.options = { enableScripts: true, localResourceRoots: [resources] };
@@ -97,7 +105,10 @@ export class ServicesView implements vscode.WebviewViewProvider {
     const style = webview.asWebviewUri(vscode.Uri.joinPath(resources, 'services-view.css'));
     const nonce = randomBytes(24).toString('base64');
     const messages = webview.onDidReceiveMessage((message: unknown) => this.receive(message));
-    const visible = view.onDidChangeVisibility(() => this.refresh());
+    const visible = view.onDidChangeVisibility(() => {
+      if (view.visible) this.onShow();
+      this.refresh();
+    });
     view.onDidDispose(() => {
       messages.dispose();
       visible.dispose();
@@ -167,7 +178,8 @@ export class ServicesView implements vscode.WebviewViewProvider {
       for (const script of scripts) {
         const key = scriptKey(service.id, script.name);
         const session = this.sessions.get(key);
-        const phase = session?.phase ?? 'idle';
+        const outside = isActive(session) ? undefined : this.external().get(key);
+        const phase = outside ? 'external' : session?.phase ?? 'idle';
         if (phase === 'running') running++;
         if (isActive(session)) active++;
         const ended = phase === 'finished' || phase === 'failed';
@@ -180,10 +192,11 @@ export class ServicesView implements vscode.WebviewViewProvider {
           alias: customLabel(service, script),
           command: script.command,
           phase,
-          address: phase === 'running' ? session?.address : undefined,
-          detail: session?.detail,
-          startedAt: isActive(session) ? session?.startedAt : undefined,
-          duration: ended && session?.endedAt ? session.endedAt - session.startedAt : undefined,
+          address: outside ? outside.address : phase === 'running' ? session?.address : undefined,
+          pid: outside?.pid,
+          detail: outside ? undefined : session?.detail,
+          startedAt: !outside && isActive(session) ? session?.startedAt : undefined,
+          duration: !outside && ended && session?.endedAt ? session.endedAt - session.startedAt : undefined,
           lastUsed: last === script.name,
           commands: this.commands(service.id, script.name),
         });

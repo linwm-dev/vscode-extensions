@@ -47,8 +47,13 @@
     stopping: '停止中',
     failed: '异常退出',
     finished: '已完成',
+    external: '外部运行中',
   };
-  const isActive = (row) => row.phase === 'starting' || row.phase === 'running' || row.phase === 'stopping';
+  // A script running outside the extension counts as live: it shows in the
+  // running section and keeps its folder marked.
+  const isActive = (row) => row.phase === 'starting' || row.phase === 'running' || row.phase === 'stopping'
+    || row.phase === 'external';
+  const isServing = (row) => row.phase === 'running' || row.phase === 'external';
 
   const node = (tag, className, text) => {
     const element = document.createElement(tag);
@@ -97,7 +102,10 @@
   // Secondary actions come first and only show on hover or keyboard focus, so
   // the always-visible primary action and stop stay at the right edge.
   const rowActions = (row, scope) => {
-    const has = (command) => row.commands.includes(command);
+    // Starting a second copy of an outside run is offered on its card only,
+    // not in the running section where open and stop matter.
+    const has = (command) => row.commands.includes(command)
+      && !(command === 'start' && row.phase === 'external' && scope === 'live');
     const secondary = [];
     const primary = [];
     if (has('showTerminal')) secondary.push(['showTerminal', 'terminal', '查看日志']);
@@ -113,7 +121,7 @@
       }
     }
     if (has('open')) primary.push(['open', 'open', '在浏览器中打开', 'go']);
-    if (has('stop')) primary.push(['stop', 'stop', '停止', 'danger']);
+    if (has('stop')) primary.push(['stop', 'stop', row.phase === 'external' ? '停止外部进程' : '停止', 'danger']);
 
     const actions = node('div', 'row-actions');
     for (const [name, iconName, title] of secondary) {
@@ -134,7 +142,7 @@
 
   const rowMeta = (row, scope) => {
     const meta = node('div', 'row-meta');
-    if (row.phase === 'running' && row.address) {
+    if (isServing(row) && row.address) {
       const address = row.address.replace(/^https?:\/\//, '');
       if (row.commands.includes('open')) {
         const link = actionButton(row, scope, 'open', 'open', '在浏览器中打开 ' + row.address, 'address');
@@ -145,6 +153,12 @@
       }
     } else if (row.phase === 'running') {
       meta.append(node('span', '', '地址未识别'));
+    }
+
+    if (row.phase === 'external') {
+      const note = node('span', 'external-note', '外部 · 进程 ' + row.pid);
+      note.title = '在扩展之外启动，看不到它的日志';
+      meta.append(note);
     } else if (row.phase === 'starting') {
       meta.append(node('span', '', '正在启动…'));
     } else if (row.phase === 'stopping') {
@@ -215,7 +229,7 @@
   };
 
   const counter = (rows, className) => {
-    const running = rows.filter((row) => row.phase === 'running').length;
+    const running = rows.filter(isServing).length;
     const count = node('span', className, (running ? running + ' / ' : '') + rows.length);
     count.classList.toggle('is-live', running > 0);
     count.setAttribute('aria-label', running + ' 个运行中，共 ' + rows.length + ' 个脚本');
@@ -224,6 +238,7 @@
 
   const typeClasses = (card, rows) => {
     card.classList.toggle('has-live', rows.some((row) => row.phase === 'running'));
+    card.classList.toggle('has-external', rows.some((row) => row.phase === 'external'));
     card.classList.toggle('has-pending', rows.some((row) => row.phase === 'starting' || row.phase === 'stopping'));
     card.classList.toggle('has-failed', rows.some((row) => row.phase === 'failed'));
   };
