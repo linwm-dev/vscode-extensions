@@ -2,138 +2,287 @@
   color-scheme: light dark;
 }
 
+/* The animated border of an active script card turns this angle. Registered
+   so that it can be animated; without support the border simply stays put. */
+@property --spin {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+/* Every colour comes from the VS Code theme, with fallbacks for the dark
+   default, so the view follows dark, light and high-contrast themes. */
 body {
-  --surface: var(--vscode-sideBar-background, #181a20);
-  --card: var(--vscode-editorWidget-background, #23262f);
-  --border: color-mix(in srgb, var(--vscode-foreground, #e9edf4) 14%, transparent);
-  --muted: var(--vscode-descriptionForeground, #a5adbd);
-  --foreground: var(--vscode-foreground, #e9edf4);
-  --accent: var(--vscode-textLink-foreground, #8ba8ff);
-  --healthy: var(--vscode-testing-iconPassed, #57c99b);
-  --warning: var(--vscode-editorWarning-foreground, #e0ab4c);
-  --danger: var(--vscode-errorForeground, #ed7a83);
-  --environment: var(--vscode-terminal-ansiMagenta, #b5a1ff);
-  --hover: var(--vscode-toolbar-hoverBackground, #343a47);
-  --focus: var(--vscode-focusBorder, #85a5ff);
+  --surface: var(--vscode-sideBar-background, #181818);
+  --card: var(--vscode-editorWidget-background, #202020);
+  --foreground: var(--vscode-foreground, #cccccc);
+  --muted: var(--vscode-descriptionForeground, #9d9d9d);
+  --line: color-mix(in srgb, var(--foreground) 11%, transparent);
+  --line-strong: color-mix(in srgb, var(--foreground) 22%, transparent);
+  --hover: var(--vscode-list-hoverBackground, rgba(90, 93, 94, .31));
+  --accent: var(--vscode-textLink-foreground, #4daafc);
+  --accent-2: var(--vscode-charts-purple, #b180d7);
+  --healthy: var(--vscode-testing-iconPassed, #73c991);
+  --warning: var(--vscode-editorWarning-foreground, #cca700);
+  --danger: var(--vscode-errorForeground, #f85149);
+  --focus: var(--vscode-focusBorder, #0078d4);
+  --input-background: var(--vscode-input-background, #313131);
+  --input-foreground: var(--vscode-input-foreground, var(--foreground));
+  --input-border: var(--vscode-input-border, var(--line));
+  --shadow: var(--vscode-widget-shadow, rgba(0, 0, 0, .36));
+  --mono: var(--vscode-editor-font-family, Consolas, monospace);
+  /* A script card sits a shade off the sidebar so it reads as a tile. */
+  --tile: color-mix(in srgb, var(--card) 88%, var(--foreground) 3%);
   display: flow-root;
   margin: 0;
-  padding: 0 12px 16px;
+  padding: 0 10px 16px;
   color: var(--foreground);
   background: var(--surface);
   font: var(--vscode-font-weight, 400) var(--vscode-font-size, 13px)/1.45 var(--vscode-font-family, system-ui);
 }
 
+/* Theme status colours are tuned for icons; on light backgrounds they are
+   darkened so that small text keeps enough contrast. */
 body.vscode-light {
   --healthy: color-mix(in srgb, var(--vscode-testing-iconPassed, #21875d) 45%, #176244);
   --warning: color-mix(in srgb, var(--vscode-editorWarning-foreground, #925800) 50%, #704700);
   --danger: color-mix(in srgb, var(--vscode-errorForeground, #a4243e) 50%, #8d2138);
-  --environment: color-mix(in srgb, var(--vscode-terminal-ansiMagenta, #7947af) 52%, #563975);
+  --accent-2: var(--vscode-charts-purple, #8a4fc7);
+  --shadow: rgba(0, 0, 0, .14);
+  --tile: var(--card);
 }
 
 body:is(.vscode-high-contrast, .vscode-high-contrast-light) {
-  --border: var(--vscode-contrastBorder, var(--foreground));
+  --line: var(--vscode-contrastBorder, var(--foreground));
+  --line-strong: var(--vscode-contrastActiveBorder, var(--line));
   --muted: var(--foreground);
   --accent: var(--foreground);
+  --accent-2: var(--foreground);
   --healthy: var(--foreground);
   --warning: var(--foreground);
   --danger: var(--foreground);
-  --environment: var(--foreground);
+  --tile: var(--surface);
 }
 
 button,
-summary {
+summary,
+input {
   font: inherit;
 }
 
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+}
+
+.icon svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ── Toolbar ─────────────────────────────────────────────── */
+
 .toolbar {
   position: sticky;
-  z-index: 2;
+  z-index: 4;
   top: 0;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 6px 8px;
-  min-height: 32px;
-  margin: 0 0 12px;
-  padding: 6px 0;
-  border-bottom: 1px solid var(--border);
+  gap: 2px;
+  padding: 8px 0;
   background: var(--surface);
 }
 
-.summary {
-  margin: 0;
+.search {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 26px;
+  margin-inline-end: 4px;
+  padding: 0 8px;
+  border: 1px solid var(--input-border);
+  border-radius: 6px;
   color: var(--muted);
-  font-size: 12px;
-  font-weight: 600;
+  background: var(--input-background);
+  transition: border-color .15s, box-shadow .15s;
 }
 
-.summary.live {
+.search:focus-within {
+  border-color: var(--focus);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--focus) 22%, transparent);
+}
+
+.search .icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.search input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  color: var(--input-foreground);
+  background: transparent;
+  font-size: 12px;
+}
+
+.search input::placeholder {
+  color: var(--vscode-input-placeholderForeground, var(--muted));
+}
+
+.search input::-webkit-search-cancel-button {
+  cursor: pointer;
+}
+
+.icon-button {
+  display: inline-grid;
+  flex: none;
+  box-sizing: border-box;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  color: var(--foreground);
+  background: transparent;
+  cursor: pointer;
+  transition: background-color .15s, color .15s, opacity .15s, transform .1s;
+}
+
+.icon-button:hover:enabled {
+  background: var(--hover);
+}
+
+.icon-button:active:enabled {
+  transform: scale(.9);
+}
+
+.icon-button:focus-visible,
+.disclosure:focus-visible {
+  outline: 1px solid var(--focus);
+  outline-offset: -1px;
+}
+
+.icon-button:disabled {
+  opacity: .4;
+  cursor: default;
+}
+
+.icon-button.go {
+  color: var(--accent);
+}
+
+/* Starting is the healthy action, so its triangle is green. */
+.icon-button.start {
   color: var(--healthy);
 }
 
-.summary.live::before,
-.service-status::before {
-  display: inline-block;
-  flex: 0 0 6px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-  content: '';
+.icon-button.danger {
+  color: var(--danger);
 }
 
-.summary.live::before {
-  margin-inline-end: 6px;
-  vertical-align: 2px;
+.spinning svg {
+  animation: spin 1s linear infinite;
 }
 
-.toolbar-actions {
+/* ── Running section ─────────────────────────────────────── */
+
+.live {
+  margin: 0 0 14px;
+  padding: 6px;
+  border: 1px solid color-mix(in srgb, var(--healthy) 30%, var(--line));
+  border-radius: 10px;
+  background:
+    radial-gradient(120% 80% at 0% 0%, color-mix(in srgb, var(--healthy) 14%, transparent), transparent 70%),
+    radial-gradient(90% 70% at 100% 100%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 70%);
+}
+
+.live-heading {
   display: flex;
-  gap: 4px;
-  margin-inline-start: auto;
-}
-
-.group + .group {
-  margin-top: 10px;
-}
-
-.disclosure {
-  display: grid;
-  grid-template-columns: 9px minmax(0, 1fr) auto;
   align-items: center;
   gap: 6px;
-  border-radius: 5px;
+  padding: 0 4px 6px;
+  color: var(--healthy);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .04em;
+}
+
+.live-title::before {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-inline-end: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: 1px;
+  content: '';
+  animation: pulse 2s ease-out infinite;
+}
+
+.live-count {
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Folders and packages ────────────────────────────────── */
+
+.disclosure {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  border-radius: 6px;
   list-style: none;
   cursor: pointer;
+  user-select: none;
 }
 
 .disclosure::-webkit-details-marker {
   display: none;
 }
 
-.disclosure:focus-visible {
-  outline: 1px solid var(--focus);
-  outline-offset: 1px;
-}
-
 .chevron {
-  width: 5px;
-  height: 5px;
-  margin-inline-start: 1px;
-  border-block-end: 1px solid currentColor;
-  border-inline-end: 1px solid currentColor;
   color: var(--muted);
-  transform: rotate(-45deg);
+  transition: transform .18s ease;
 }
 
-details[open] > .disclosure > .chevron {
-  transform: translateY(-1px) rotate(45deg);
+.chevron svg {
+  width: 12px;
+  height: 12px;
+}
+
+details:not([open]) > .disclosure > .chevron {
+  transform: rotate(-90deg);
+}
+
+.group + .group {
+  margin-top: 6px;
 }
 
 .group-heading {
   min-height: 28px;
-  padding: 1px 5px;
+  padding: 0 6px 0 4px;
 }
 
 .group-heading:hover,
@@ -142,364 +291,550 @@ details[open] > .disclosure > .chevron {
 }
 
 .group-name {
-  overflow-wrap: anywhere;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 650;
-}
-
-.group-count {
-  min-width: 16px;
-  padding: 0 4px;
-  border-radius: 4px;
-  color: var(--muted);
-  background: color-mix(in srgb, var(--foreground) 7%, transparent);
-  font-size: 11px;
-  line-height: 16px;
-  text-align: center;
-}
-
-.group-count.live {
-  color: var(--healthy);
-}
-
-.card {
-  --phase-color: var(--muted);
-  position: relative;
-  min-width: 0;
-  padding: 11px 10px 9px;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  background: var(--card);
-}
-
-.card + .card {
-  margin-top: 8px;
-}
-
-.group-heading + .card {
-  margin-top: 5px;
-}
-
-.card:has(.more[open]) {
-  z-index: 1;
-}
-
-.card[data-phase="running"] {
-  --phase-color: var(--healthy);
-  border-color: color-mix(in srgb, var(--healthy) 40%, var(--border));
-  background: linear-gradient(120deg, color-mix(in srgb, var(--healthy) 8%, var(--card)), var(--card) 72%);
-}
-
-.card[data-phase="starting"],
-.card[data-phase="stopping"] {
-  --phase-color: var(--warning);
-}
-
-.card[data-phase="failed"] {
-  --phase-color: var(--danger);
-}
-
-.card[data-phase="finished"] {
-  --phase-color: var(--healthy);
-}
-
-.card-heading {
-  min-height: 25px;
-  margin: -3px -4px 0;
-  padding: 2px 4px;
-}
-
-.service-name {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  color: var(--foreground);
-  font-size: 13px;
-  font-weight: 650;
-}
-
-.service-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 6px;
-  border-radius: 5px;
-  color: var(--phase-color);
-  background: color-mix(in srgb, var(--phase-color) 11%, transparent);
-  font-size: 11px;
-  white-space: nowrap;
-}
-
-[data-phase="idle"] .service-status::before {
-  box-sizing: border-box;
-  border: 1px solid currentColor;
-  background: none;
-}
-
-[data-phase="running"] .service-status::before {
-  box-shadow: 0 0 6px color-mix(in srgb, currentColor 60%, transparent);
-}
-
-[data-phase="starting"] .service-status::before,
-[data-phase="stopping"] .service-status::before {
-  animation: status-pulse 1.25s ease-in-out infinite alternate;
-}
-
-.environment {
-  display: table;
-  max-width: 100%;
-  box-sizing: border-box;
-  margin: 5px 0 0;
-  padding: 1px 6px;
-  border-radius: 4px;
-  overflow-wrap: anywhere;
-  color: var(--environment);
-  background: color-mix(in srgb, var(--environment) 10%, transparent);
-  font-size: 11px;
-}
-
-.endpoint {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  margin-top: 10px;
-  padding: 3px 4px 3px 8px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--surface) 68%, var(--card));
-}
-
-.endpoint-value {
   flex: 1 1 auto;
   min-width: 0;
-  padding: 0;
-  overflow-wrap: anywhere;
-  color: var(--foreground);
-  background: transparent;
-  font: 11px/1.5 var(--vscode-editor-font-family, monospace);
-}
-
-.card-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 8px;
-}
-
-.card:has(> .card-disclosure[open]) .when-collapsed {
-  display: none;
-}
-
-.service-path {
-  margin: 6px 0 0;
-  color: var(--muted);
-  font-size: 11px;
-  overflow-wrap: anywhere;
-}
-
-.button {
-  display: inline-flex;
-  box-sizing: border-box;
-  align-items: center;
-  justify-content: center;
-  min-height: 26px;
-  padding: 2px 7px;
-  border: 1px solid transparent;
-  border-radius: 5px;
-  color: var(--foreground);
-  background: transparent;
-  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
-  cursor: pointer;
-}
-
-.button:hover:enabled,
-.more > summary:hover,
-.more[open] > summary {
-  background: var(--hover);
-}
-
-.button:focus-visible {
-  outline: 1px solid var(--focus);
-  outline-offset: 1px;
-}
-
-.button:disabled {
-  opacity: .6;
-  cursor: default;
-}
-
-.button.primary {
-  border-color: color-mix(in srgb, var(--accent) 24%, var(--border));
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 11%, transparent);
   font-weight: 600;
 }
 
-.button.primary:hover:enabled {
-  background: color-mix(in srgb, var(--accent) 20%, transparent);
+.group-body {
+  margin-inline-start: 10px;
+  padding-inline-start: 6px;
+  border-inline-start: 1px solid var(--line);
 }
 
-.button.stop {
-  color: var(--danger);
+/* Counters stay on the heading line; they never stretch or touch an edge. */
+.group-count,
+.card-count {
+  flex: none;
+  align-self: center;
+  margin-inline-start: auto;
+  padding: 0 7px;
+  border-radius: 9px;
+  color: var(--muted);
+  background: var(--line);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  line-height: 17px;
+  white-space: nowrap;
 }
 
-.icon-button {
-  width: 28px;
-  padding-inline: 0;
+.group-count.is-live,
+.card-count.is-live {
+  color: var(--healthy);
+  background: color-mix(in srgb, var(--healthy) 16%, transparent);
 }
 
-.icon-refresh {
-  font-size: 18px;
-  line-height: 1;
+.card {
+  margin: 4px 0 6px;
 }
 
-.refreshing .icon-refresh {
-  animation: spin 1s linear infinite;
+/* A package name with a small gradient badge for its icon. */
+.card-heading,
+.package-heading {
+  min-height: 32px;
+  padding: 0 6px 0 4px;
 }
 
-.icon-fold {
+/* Every folder and package carries an avatar: its favicon, or a letter on a
+   gradient whose hue comes from the name. */
+.avatar {
+  flex: none;
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+}
+
+.avatar-image {
+  display: block;
+  min-width: 20px;
+  max-width: 20px;
+  min-height: 20px;
+  max-height: 20px;
+  object-fit: contain;
+}
+
+.avatar-letter {
+  --hue: 220;
   display: inline-grid;
-  justify-items: center;
-  gap: 3px;
+  place-items: center;
+  color: #fff;
+  background: linear-gradient(135deg, hsl(var(--hue) 70% 58%), hsl(calc(var(--hue) + 40) 72% 44%));
+  box-shadow: 0 2px 8px -3px hsl(var(--hue) 70% 50%);
+  font: 700 11px/1 var(--vscode-font-family, system-ui);
+  text-shadow: 0 1px 1px rgba(0, 0, 0, .25);
 }
 
-.icon-fold::before,
-.icon-fold::after {
-  width: 5px;
-  height: 5px;
-  border: solid currentColor;
-  border-width: 0 1px 1px 0;
+/* A ring marks the folder or package that is running something. */
+details.group.has-live > .disclosure > .avatar,
+.card.has-live > details > .disclosure > .avatar {
+  outline: 1.5px solid var(--healthy);
+  outline-offset: 1px;
+}
+
+body:is(.vscode-high-contrast, .vscode-high-contrast-light) .avatar-letter {
+  color: var(--foreground);
+  background: none;
+  box-shadow: none;
+  outline: 1px solid var(--line);
+  text-shadow: none;
+}
+
+.service-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.service-path {
+  flex: 0 10 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.card-details {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 4px 0 6px 2px;
+}
+
+/* ── Type cards ──────────────────────────────────────────── */
+
+/* One column in a normal sidebar, two when the sidebar is wide. */
+.type-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  align-items: start;
+  gap: 8px;
+}
+
+.group-body > .type-cards {
+  margin: 4px 0 8px;
+}
+
+.type-card {
+  --edge-from: var(--line-strong);
+  --edge-to: var(--line);
+  --glow: transparent;
+  /* The tint in the top-left corner; plain tile colour for an idle card, since
+     a transparent stop would blend towards black. */
+  --wash: var(--tile);
+  position: relative;
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  /* Two backgrounds draw a gradient border: the tile fills the padding box,
+     the gradient shows through the transparent border. */
+  background:
+    linear-gradient(160deg, var(--wash), var(--tile) 55%) padding-box,
+    linear-gradient(135deg, var(--edge-from), var(--edge-to)) border-box;
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow) 50%, transparent), 0 8px 20px -12px var(--glow);
+  transition: box-shadow .2s ease;
+}
+
+.type-card:hover,
+.type-card:focus-within {
+  --edge-from: var(--accent);
+  --edge-to: color-mix(in srgb, var(--accent-2) 60%, var(--line));
+  --glow: color-mix(in srgb, var(--accent) 50%, transparent);
+}
+
+.type-card.has-failed {
+  --edge-from: color-mix(in srgb, var(--danger) 70%, transparent);
+  --edge-to: color-mix(in srgb, var(--danger) 20%, var(--line));
+  --glow: color-mix(in srgb, var(--danger) 40%, transparent);
+  --wash: color-mix(in srgb, var(--danger) 9%, var(--tile));
+}
+
+/* A card running something gets a slowly orbiting healthy border. */
+.type-card:is(.has-live, .has-pending) {
+  --glow: color-mix(in srgb, var(--healthy) 50%, transparent);
+  --wash: color-mix(in srgb, var(--healthy) 10%, var(--tile));
+  background:
+    linear-gradient(160deg, var(--wash), var(--tile) 55%) padding-box,
+    conic-gradient(from var(--spin), var(--healthy), var(--accent), color-mix(in srgb, var(--healthy) 15%, transparent) 45%,
+      color-mix(in srgb, var(--healthy) 15%, transparent) 70%, var(--healthy)) border-box;
+  animation: orbit 5s linear infinite;
+}
+
+.type-card.has-pending:not(.has-live) {
+  --glow: color-mix(in srgb, var(--warning) 40%, transparent);
+  --wash: color-mix(in srgb, var(--warning) 9%, var(--tile));
+  background:
+    linear-gradient(160deg, var(--wash), var(--tile) 55%) padding-box,
+    conic-gradient(from var(--spin), var(--warning), transparent 40%, transparent 60%, var(--warning)) border-box;
+  animation-duration: 1.6s;
+}
+
+.type-head {
+  padding: 6px 10px 6px 8px;
+}
+
+.type-card[open] > .type-head {
+  padding-bottom: 2px;
+}
+
+.type-head:hover {
+  background: var(--hover);
+}
+
+.type-body {
+  padding-bottom: 4px;
+}
+
+/* A single script fills its card; there is no heading to fold. */
+.type-card.single {
+  padding: 4px 0;
+}
+
+.type-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--accent-2);
+  font: 700 12px/1.4 var(--mono);
+}
+
+.type-count {
+  flex: none;
+  padding: 0 7px;
+  border-radius: 9px;
+  color: var(--muted);
+  background: var(--line);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  line-height: 17px;
+}
+
+.type-count.is-live {
+  color: var(--healthy);
+  background: color-mix(in srgb, var(--healthy) 16%, transparent);
+}
+
+/* ── Script rows ─────────────────────────────────────────── */
+
+.script-row {
+  --phase: var(--muted);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  margin: 0 4px;
+  padding: 6px 6px 6px 10px;
+  border-radius: 6px;
+  transition: background-color .12s;
+}
+
+/* A hairline separates the rows of a card. */
+.script-row + .script-row::after {
+  position: absolute;
+  top: 0;
+  right: 6px;
+  left: 10px;
+  height: 1px;
+  background: var(--line);
   content: '';
 }
 
-.icon-fold::before,
-.expand .icon-fold::after {
-  transform: rotate(45deg);
+.script-row:hover,
+.script-row:focus-within {
+  background: var(--hover);
 }
 
-.icon-fold::after,
-.expand .icon-fold::before {
-  transform: rotate(-135deg);
+.script-row:is(:hover, :focus-within)::after,
+.script-row:is(:hover, :focus-within) + .script-row::after {
+  opacity: 0;
 }
 
-.icon-copy {
-  position: relative;
+/* The coloured stripe on the left edge carries the state. */
+.script-row::before {
+  position: absolute;
+  top: 7px;
+  bottom: 7px;
+  left: 2px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--phase);
+  opacity: 0;
+  content: '';
+}
+
+.script-row[data-phase="running"],
+.script-row[data-phase="finished"] {
+  --phase: var(--healthy);
+}
+
+.script-row:is([data-phase="starting"], [data-phase="stopping"]) {
+  --phase: var(--warning);
+}
+
+.script-row[data-phase="failed"] {
+  --phase: var(--danger);
+}
+
+.script-row:not([data-phase="idle"], [data-phase="finished"])::before {
+  opacity: 1;
+}
+
+.live .script-row {
+  margin: 0;
+}
+
+.script-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.status-dot {
+  flex: none;
+  box-sizing: border-box;
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--muted);
+  border-radius: 50%;
+}
+
+.script-row[data-phase="running"] .status-dot {
+  border: 0;
+  background: var(--phase);
+  animation: pulse 2s ease-out infinite;
+}
+
+.script-row:is([data-phase="starting"], [data-phase="stopping"]) .status-dot {
+  border-color: var(--phase);
+  border-top-color: transparent;
+  animation: spin .8s linear infinite;
+}
+
+.script-row[data-phase="failed"] .status-dot {
+  border: 0;
+  background: var(--phase);
+  box-shadow: 0 0 6px var(--phase);
+}
+
+.script-row[data-phase="finished"] .status-dot {
+  border: 0;
+  background: color-mix(in srgb, var(--phase) 65%, transparent);
+}
+
+.script-title {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* When space runs out the package prefix gives way long before the name. */
+.script-name {
+  flex: 0 0 auto;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.script-package {
+  flex: 0 100 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.chip {
+  flex: none;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 10px;
+  line-height: 15px;
+}
+
+.last-used {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.alias {
+  color: var(--accent-2);
+  background: color-mix(in srgb, var(--accent-2) 14%, transparent);
+}
+
+.script-command {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  margin-inline-start: 15px;
+  color: var(--muted);
+  font: 11px/1.5 var(--mono);
+}
+
+.prompt {
+  flex: none;
+  color: color-mix(in srgb, var(--accent-2) 75%, var(--muted));
+}
+
+.command-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 1px;
+  margin: -2px -2px -2px 0;
+}
+
+.row-actions .icon-button {
+  width: 22px;
+  height: 22px;
+}
+
+.row-actions .icon svg {
   width: 14px;
   height: 14px;
 }
 
-.icon-copy::before,
-.icon-copy::after {
-  position: absolute;
-  width: 7px;
-  height: 8px;
-  border: 1px solid currentColor;
-  border-radius: 2px;
-  content: '';
+/* Secondary actions appear on hover or keyboard focus. They keep their space,
+   so the card never reflows under the pointer. */
+.row-actions .secondary {
+  opacity: 0;
 }
 
-.icon-copy::before {
-  inset: 0 auto auto 0;
+.script-row:is(:hover, :focus-within) .secondary {
+  opacity: 1;
 }
 
-.icon-copy::after {
-  inset: 3px auto auto 3px;
-  background: var(--card);
-}
-
-.more {
-  position: relative;
-  margin-inline-start: auto;
-}
-
-.more > summary {
-  list-style: none;
-}
-
-.more > summary::-webkit-details-marker {
-  display: none;
-}
-
-.more-panel {
-  position: absolute;
-  z-index: 1;
-  inset: calc(100% + 4px) 0 auto auto;
-  display: grid;
-  min-width: max-content;
-  padding: 4px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--card);
-  box-shadow: 0 5px 16px var(--vscode-widget-shadow, #0005);
-}
-
-.more-panel .button {
-  justify-content: flex-start;
-}
-
-.empty,
-.message,
-.failure {
-  margin: 8px 0 0;
-  overflow-wrap: anywhere;
+.row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  min-width: 0;
+  margin-inline-start: 15px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 11px;
+}
+
+.icon-button.address,
+.address {
+  display: inline-flex;
+  width: auto;
+  max-width: 100%;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 4px;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  font: 11px/18px var(--mono);
+}
+
+.icon-button.address:hover {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  text-decoration: underline;
+}
+
+.address-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.uptime {
+  font-variant-numeric: tabular-nums;
+}
+
+.failure {
+  overflow-wrap: anywhere;
+  color: var(--danger);
+  white-space: pre-line;
 }
 
 .empty {
-  padding: 10px 8px;
-  border: 1px dashed var(--border);
+  margin: 8px 0 0;
+  padding: 12px 10px;
+  overflow-wrap: anywhere;
+  border: 1px dashed var(--line-strong);
   border-radius: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
 }
 
-.failure {
-  color: var(--danger);
+/* ── High contrast and narrow sidebars ───────────────────── */
+
+body:is(.vscode-high-contrast, .vscode-high-contrast-light) :is(.type-card, .live) {
+  border-color: var(--line);
+  background: none;
+  box-shadow: none;
+  animation: none;
 }
 
-body:is(.vscode-high-contrast, .vscode-high-contrast-light) .card[data-phase="running"] {
-  border-color: var(--border);
-  background: var(--card);
-}
-
-body:is(.vscode-high-contrast, .vscode-high-contrast-light) .button {
-  border-color: var(--border);
+body:is(.vscode-high-contrast, .vscode-high-contrast-light) .row-actions .secondary {
+  opacity: 1;
 }
 
 @media (max-width: 220px) {
-  .toolbar,
-  .card-actions {
-    gap: 3px;
+  body {
+    padding-inline: 6px;
   }
 
-  .button {
-    padding-inline: 5px;
-  }
-
-  .icon-button {
-    width: 24px;
-    padding-inline: 0;
+  .service-path,
+  .script-package,
+  .chip {
+    display: none;
   }
 }
 
-@keyframes status-pulse {
-  from { opacity: .48; }
-  to { opacity: 1; }
+/* ── Motion ──────────────────────────────────────────────── */
+
+@keyframes pulse {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--healthy) 60%, transparent); }
+  70%, 100% { box-shadow: 0 0 0 5px transparent; }
 }
 
 @keyframes spin {
   to { transform: rotate(360deg); }
 }
 
-body.vscode-reduce-motion .service-status::before,
-body.vscode-reduce-motion .icon-refresh {
-  animation: none;
+@keyframes orbit {
+  to { --spin: 360deg; }
+}
+
+body.vscode-reduce-motion *,
+body.vscode-reduce-motion *::before {
+  animation: none !important;
+  transition: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .service-status::before,
-  .icon-refresh {
+  *,
+  *::before {
     animation: none !important;
+    transition: none !important;
   }
 }

@@ -1,7 +1,7 @@
 import { relative, sep } from 'node:path';
 import * as vscode from 'vscode';
 import {
-  ignoredDirectories, packageWatchPattern, scanFolder, type LaunchScript, type Service,
+  ignoredDirectories, packageWatchPattern, scanFolder, scriptKey, type LaunchScript, type Service,
 } from './discovery';
 import { isActive, openAddress, ServiceRunner, serviceSettings } from './runner';
 import { commandsForService, type ServiceCommand } from './serviceCommands';
@@ -10,7 +10,17 @@ import { scriptLabel, ServicesView, servicesViewId } from './servicesView';
 const ID = 'scriptLaunchpad';
 const lastScriptKey = (id: string): string => ID + '.lastScript.' + id;
 let shutdown: (() => Promise<void>) | undefined;
-type ServiceTarget = string | Pick<Service, 'id'>;
+
+// A script row raises a command with the package and the script it belongs to.
+interface ScriptTarget {
+  serviceId: string;
+  scriptName: string;
+}
+
+interface ScriptChoice {
+  service: Service;
+  script: LaunchScript;
+}
 
 export const activate = (context: vscode.ExtensionContext): void => {
   const log = vscode.window.createOutputChannel('项目脚本');
@@ -49,11 +59,14 @@ export const activate = (context: vscode.ExtensionContext): void => {
     }
   };
   const runner = new ServiceRunner(refreshView);
-  const availableCommands = (id: string) => commandsForService(runner.sessions.get(id), catalog.has(id));
-  const view = new ServicesView(context.extensionUri, services, runner.sessions, remembered, () => ({
+  const availableCommands = (serviceId: string, scriptName: string): ServiceCommand[] => commandsForService(
+    runner.sessions.get(scriptKey(serviceId, scriptName)),
+    catalog.get(serviceId)?.scripts.some((script) => script.name === scriptName) ?? false,
+  );
+  const view = new ServicesView(context.extensionUri, services, runner.sessions, () => ({
     scanning,
     message: vscode.env.remoteName ? '请在本地编辑器窗口中启动脚本。' : undefined,
-  }), availableCommands);
+  }), availableCommands, remembered);
 
   let scanVersion = 0;
   let scanned = Promise.resolve();
@@ -92,6 +105,7 @@ export const activate = (context: vscode.ExtensionContext): void => {
         }
       }
       catalog = discovered;
+      view.clearIcons();
     }).catch((error: unknown) => log.appendLine('扫描失败。' + String(error))).finally(() => {
       if (version === scanVersion) {
         scanning = false;
@@ -124,75 +138,93 @@ export const activate = (context: vscode.ExtensionContext): void => {
     void scan();
   };
 
-  const chooseService = async (
-    entry: ServiceTarget | undefined,
-    name: ServiceCommand,
-  ): Promise<Service | undefined> => {
-    await scanned;
-    const available = (service: Service) => availableCommands(service.id).includes(name);
-    if (entry !== undefined) {
-      const id = typeof entry === 'string' ? entry : entry?.id;
-      return services().find((service) => service.id === id && available(service));
-    }
+  const resolve = (target: ScriptTarget): ScriptChoice | undefined => {
+    const service = services().find((candidate) => candidate.id === target.serviceId);
+    const script = service?.scripts.find((candidate) => candidate.name === target.scriptName);
+    return service && script ? { service, script } : undefined;
+  };
 
-    const choices = services().filter(available);
+  const withCommand = (name: ServiceCommand): ScriptChoice[] => services().flatMap((service) =>
+    service.scripts
+      .filter((script) => availableCommands(service.id, script.name).includes(name))
+      .map((script) => ({ service, script })));
+
+  const isLastUsed = ({ service, script }: ScriptChoice): boolean => remembered(service.id) === script.name;
+
+  const pick = async (choices: ScriptChoice[], placeHolder: string): Promise<ScriptChoice | undefined> => {
+    const sorted = [...choices].sort((left, right) => Number(isLastUsed(right)) - Number(isLastUsed(left)));
+    return (await vscode.window.showQuickPick(sorted.map((choice) => ({
+      choice,
+      label: choice.service.name + ' · ' + scriptLabel(choice.service, choice.script),
+      description: (isLastUsed(choice) ? '上次使用 · ' : '') + choice.script.name,
+      detail: choice.service.groupName + ' · ' + choice.service.relativePath,
+    })), { placeHolder, matchOnDescription: true, matchOnDetail: true }))?.choice;
+  };
+
+  // Without a target the command palette has to choose a script first.
+  const choose = async (name: ServiceCommand): Promise<ScriptChoice | undefined> => {
+    await scanned;
+    const choices = withCommand(name);
     if (!choices.length) {
       void vscode.window.showInformationMessage('没有可执行此操作的脚本。');
       return;
     }
-    if (choices.length === 1) return choices[0];
-    return (await vscode.window.showQuickPick(choices.map((service) => ({
-      service, label: service.name, description: service.groupName + ' · ' + service.relativePath,
-    })), { placeHolder: '选择项目脚本', matchOnDescription: true }))?.service;
+    return choices.length === 1 ? choices[0] : pick(choices, '选择项目脚本');
   };
 
-  const chooseScript = async (service: Service, force: boolean): Promise<LaunchScript | undefined> => {
-    const last = remembered(service.id);
-    const previous = service.scripts.find((script) => script.name === last);
-    if (service.scripts.length === 1) return service.scripts[0];
-    if (!force && previous && serviceSettings(service).get('skipEnvPickWhenRemembered', false)) return previous;
-
-    const scripts = previous ? [previous, ...service.scripts.filter((script) => script !== previous)] : service.scripts;
-    const choices = scripts.map((script) => ({
-      script, label: scriptLabel(service, script),
-      description: script.name === last ? '上次使用 · ' + script.name : script.name,
-    }));
-    return (await vscode.window.showQuickPick(choices, { placeHolder: '选择 ' + service.name + ' 要运行的脚本' }))?.script;
+  // "Start" reuses the last script of a package when the setting allows it.
+  const chooseForStart = async (): Promise<ScriptChoice | undefined> => {
+    await scanned;
+    const choices = withCommand('start');
+    if (!choices.length) {
+      void vscode.window.showInformationMessage('没有可启动的脚本。');
+      return;
+    }
+    if (choices.length === 1) return choices[0];
+    const reused = choices.filter((choice) => isLastUsed(choice)
+      && serviceSettings(choice.service).get('skipEnvPickWhenRemembered', false));
+    return reused.length === 1 ? reused[0] : pick(choices, '选择要启动的脚本');
   };
 
   const locked = new Set<string>();
-  const launch = async (entry: ServiceTarget | undefined, name: 'start' | 'switchEnvironment' | 'restart') => {
-    const service = await chooseService(entry, name);
-    if (!service || locked.has(service.id)) return;
-    locked.add(service.id);
+  const launch = async (target: ScriptTarget | undefined, name: 'start' | 'pickScript' | 'restart') => {
+    await scanned;
+    const chosen = target
+      ? resolve(target)
+      : name === 'start' ? await chooseForStart() : await choose(name === 'pickScript' ? 'start' : 'restart');
+    if (!chosen || disposed || !eligible()) return;
+
+    const key = scriptKey(chosen.service.id, chosen.script.name);
+    if (locked.has(key)) return;
+    locked.add(key);
     try {
-      const previous = runner.sessions.get(service.id);
-      const restart = name === 'restart';
-      const script = restart && previous
-        ? service.scripts.find((candidate) => candidate.name === previous.script.name) ?? await chooseScript(service, true)
-        : await chooseScript(service, name === 'switchEnvironment');
-      if (!eligible() || !script || disposed) return;
-      if (!catalog.get(service.id)?.scripts.some((candidate) => candidate.name === script.name)) {
+      const previous = runner.sessions.get(key);
+      if (name === 'restart' && previous) await runner.stop(previous);
+      const latest = catalog.get(chosen.service.id);
+      const currentScript = latest?.scripts.find((script) => script.name === chosen.script.name);
+      if (!latest || !currentScript) {
         void vscode.window.showWarningMessage('启动脚本已变化，请刷新列表后重新选择。');
         return;
       }
-      if (restart && previous) await runner.stop(previous);
-      const latest = catalog.get(service.id);
-      const currentScript = latest?.scripts.find((candidate) => candidate.name === script.name);
-      if (!latest || !currentScript || disposed || !eligible()) return;
+      if (disposed || !eligible()) return;
       runner.start(latest, currentScript);
-      await context.workspaceState.update(lastScriptKey(service.id), currentScript.name);
+      await context.workspaceState.update(lastScriptKey(latest.id), currentScript.name);
       refreshView();
     } finally {
-      locked.delete(service.id);
+      locked.delete(key);
     }
   };
 
-  const command = (name: string, action: (entry?: ServiceTarget) => Promise<void>) =>
-    vscode.commands.registerCommand(ID + '.' + name, async (entry?: ServiceTarget) => {
+  const sessionOf = async (target: ScriptTarget | undefined, name: ServiceCommand) => {
+    const chosen = target ? resolve(target) : await choose(name);
+    return chosen ? runner.sessions.get(scriptKey(chosen.service.id, chosen.script.name)) : undefined;
+  };
+
+  const command = (name: string, action: (target?: ScriptTarget) => Promise<void>) =>
+    vscode.commands.registerCommand(ID + '.' + name, async (target?: ScriptTarget) => {
       if (disposed || !eligible()) return;
       try {
-        await action(entry);
+        await action(target);
       } catch (error) {
         void vscode.window.showErrorMessage(error instanceof Error ? error.message : String(error));
       }
@@ -200,30 +232,27 @@ export const activate = (context: vscode.ExtensionContext): void => {
 
   context.subscriptions.push(log, status,
     vscode.window.registerWebviewViewProvider(servicesViewId, view),
-    command('start', (entry) => launch(entry, 'start')),
-    command('switchEnvironment', (entry) => launch(entry, 'switchEnvironment')),
-    command('restart', (entry) => launch(entry, 'restart')),
+    command('start', (target) => launch(target, 'start')),
+    command('pickScript', (target) => launch(target, 'pickScript')),
+    command('restart', (target) => launch(target, 'restart')),
     command('refresh', scan),
     command('stopAll', () => runner.stopAll()),
-    command('stop', async (entry) => {
-      const service = await chooseService(entry, 'stop');
-      const session = service && runner.sessions.get(service.id);
+    command('stop', async (target) => {
+      const session = await sessionOf(target, 'stop');
       if (session) await runner.stop(session);
     }),
-    command('showTerminal', async (entry) => {
-      const service = await chooseService(entry, 'showTerminal');
-      if (service) runner.sessions.get(service.id)?.terminal?.show();
+    command('showTerminal', async (target) => {
+      const session = await sessionOf(target, 'showTerminal');
+      session?.terminal?.show();
     }),
-    command('open', async (entry) => {
-      const service = await chooseService(entry, 'open');
-      const address = service && runner.sessions.get(service.id)?.address;
-      if (address && !(await openAddress(address))) throw new Error('无法打开访问地址。');
+    command('open', async (target) => {
+      const session = await sessionOf(target, 'open');
+      if (session?.address && !(await openAddress(session.address))) throw new Error('无法打开访问地址。');
     }),
-    command('copy', async (entry) => {
-      const service = await chooseService(entry, 'copy');
-      const address = service && runner.sessions.get(service.id)?.address;
-      if (address) {
-        await vscode.env.clipboard.writeText(address);
+    command('copy', async (target) => {
+      const session = await sessionOf(target, 'copy');
+      if (session?.address) {
+        await vscode.env.clipboard.writeText(session.address);
         vscode.window.setStatusBarMessage('已复制访问地址', 2500);
       }
     }),

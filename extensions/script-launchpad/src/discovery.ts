@@ -1,4 +1,4 @@
-import { readFile, realpath } from 'node:fs/promises';
+import { readFile, realpath, stat } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { parse } from 'yaml';
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- Use the CommonJS entry because the ESM dependency chain requires import.meta.url.
@@ -9,6 +9,10 @@ export type PackageManager = 'npm' | 'pnpm' | 'yarn' | 'bun';
 export interface LaunchScript {
   name: string;
   environment: string;
+  // The script body from package.json, shown on hover so the row tells what it
+  // really runs. It is display text only: launching always goes through
+  // `<manager> run <name>`.
+  command: string;
 }
 
 export interface Service {
@@ -20,7 +24,18 @@ export interface Service {
   groupName: string;
   manager: PackageManager;
   scripts: LaunchScript[];
+  // The package's own favicon or logo, used as its icon in the view.
+  icon?: string;
 }
+
+// Scripts of one package share a card by the part before the first colon, so
+// `dev` and `dev:preview` sit together while `build` gets its own card.
+export const scriptType = (name: string): string => name.split(':', 1)[0];
+
+// Sessions are keyed per script because several scripts of one package can run
+// at the same time. JSON keeps the pair unambiguous for any path or script name.
+export const scriptKey = (serviceId: string, scriptName: string): string =>
+  JSON.stringify([serviceId, scriptName]);
 
 export interface ScanSettings {
   exclude: readonly string[];
@@ -89,7 +104,46 @@ export const selectScripts = (scripts: unknown, override?: readonly string[]): L
       if (right === 'dev') return 1;
       return left.localeCompare(right);
     })
-    .map((name) => ({ name, environment: name.startsWith('dev:') ? name.slice(4) : name }));
+    .map((name) => ({
+      name,
+      environment: name.startsWith('dev:') ? name.slice(4) : name,
+      command: present(entries, name) as string,
+    }));
+};
+
+// Where front-end projects usually keep their favicon or logo, in order of
+// preference: Vite and CRA `public/`, the package root, Vue CLI `static/`,
+// Next.js `app/`, then logos under `src/assets` and `assets`.
+const iconCandidates = [
+  'public/favicon.svg', 'public/favicon.png', 'public/favicon.ico',
+  'favicon.svg', 'favicon.png', 'favicon.ico',
+  'static/favicon.svg', 'static/favicon.png', 'static/favicon.ico',
+  'app/favicon.ico', 'src/app/favicon.ico', 'src/favicon.ico',
+  'public/logo.svg', 'public/logo.png',
+  'src/assets/logo.svg', 'src/assets/logo.png',
+  'assets/logo.svg', 'assets/logo.png',
+];
+
+// Larger files are unlikely to be icons and would bloat the view.
+export const MAX_ICON_BYTES = 256 * 1024;
+
+// The first candidate that is a small regular file inside the package. Links
+// leading out of the package are ignored, like links to manifests.
+export const findIcon = async (directory: string): Promise<string | undefined> => {
+  // Compare real paths on both sides, since the directory may be spelled with
+  // a link or a Windows short name.
+  const root = await realpath(directory).catch(() => directory);
+  for (const candidate of iconCandidates) {
+    try {
+      const path = await realpath(join(root, candidate));
+      if (!inRoot(root, path)) continue;
+      const info = await stat(path);
+      if (info.isFile() && info.size > 0 && info.size <= MAX_ICON_BYTES) return path;
+    } catch {
+      // Missing or unreadable: try the next candidate.
+    }
+  }
+  return undefined;
 };
 
 const findManager = async (directory: string, manifest: Record<string, unknown>) =>
@@ -177,6 +231,7 @@ export const scanFolder = async (
         groupId: folder.path,
         groupName: folder.name,
         manager: relativePath === '.' ? rootManager : await findManager(directory, manifest) ?? rootManager,
+        icon: await findIcon(directory),
       });
     } catch (error) {
       if (!isMissing(error)) warnings.push('无法读取 ' + relativePath + ' 的 package.json 或包管理器配置。');

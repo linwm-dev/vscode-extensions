@@ -1,5 +1,7 @@
+// Commands a script row can offer. Picking another script is not one of them:
+// every script already has its own row.
 const serviceCommands = [
-  'start', 'switchEnvironment', 'restart', 'stop', 'open', 'copy', 'showTerminal',
+  'start', 'restart', 'stop', 'open', 'copy', 'showTerminal',
 ] as const;
 
 export type ServiceCommand = typeof serviceCommands[number];
@@ -16,9 +18,7 @@ interface CommandContext {
 export const commandsForService = (session: CommandContext | undefined, listed: boolean): ServiceCommand[] => {
   const phase = session?.phase ?? 'idle';
   const commands: ServiceCommand[] = [];
-  if (listed && (phase === 'idle' || phase === 'failed' || phase === 'finished')) {
-    commands.push('start', 'switchEnvironment');
-  }
+  if (listed && (phase === 'idle' || phase === 'failed' || phase === 'finished')) commands.push('start');
   if (listed && (phase === 'running' || phase === 'failed')) commands.push('restart');
   if (phase === 'starting' || phase === 'running') commands.push('stop');
   if (phase === 'running' && session?.address) commands.push('open', 'copy');

@@ -1,9 +1,9 @@
 import { deepStrictEqual, equal, match } from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { scanFolder, selectScripts } from '../discovery';
+import { findIcon, scanFolder, selectScripts } from '../discovery';
 
 const workspace = async (context: TestContext, files: Record<string, unknown>) => {
   const root = await mkdtemp(join(tmpdir(), 'launcher-discovery-'));
@@ -76,4 +76,18 @@ test('accepts only present script names that can be passed as literal arguments'
   deepStrictEqual(selectScripts(scripts).map(({ name }) => name), ['dev', 'build', 'dev:test']);
   deepStrictEqual(selectScripts(scripts, ['missing', 'build', 'build']).map(({ name }) => name), ['build']);
   deepStrictEqual(selectScripts(scripts, []), []);
+  deepStrictEqual(selectScripts({ 'dev:preview': 'vite preview' }), [
+    { name: 'dev:preview', environment: 'preview', command: 'vite preview' },
+  ]);
+});
+
+test('finds a package favicon by preference and skips empty or missing files', async (context) => {
+  const folder = await workspace(context, {
+    'public/favicon.svg': '',
+    'public/favicon.ico': 'ico',
+    'favicon.png': 'png',
+  });
+  equal(await findIcon(folder.path), join(await realpath(folder.path), 'public', 'favicon.ico'));
+  const bare = await workspace(context, { 'package.json': app });
+  equal(await findIcon(bare.path), undefined);
 });

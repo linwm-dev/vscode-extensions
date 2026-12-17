@@ -32,7 +32,7 @@ const until = async <T>(description: string, check: () => Promise<T | undefined>
     if (result !== undefined) return result;
     await delay(100);
   } while (Date.now() < deadline);
-  throw new Error('Timed out: ' + description);
+  throw new Error('Timed out: ' + description + await diagnostics());
 };
 
 const readService = async (path: string): Promise<FixtureState | undefined> => {
@@ -45,6 +45,15 @@ const readService = async (path: string): Promise<FixtureState | undefined> => {
 
 const readAddress = (address: string): Promise<string | undefined> =>
   fetch(address, { signal: AbortSignal.timeout(700) }).then((response) => response.text()).catch(() => undefined);
+
+// Every timeout reports the fixture state and the open terminals, so a flaky
+// run can be told apart from a real regression.
+const diagnostics = async (): Promise<string> => {
+  const directory = process.env.SCRIPT_LAUNCHPAD_FIXTURE_DIR;
+  const terminals = vscode.window.terminals.map((terminal) => terminal.name);
+  const state = directory ? await readService(join(directory, 'service.json')) : undefined;
+  return ' (terminals: ' + terminals.join(', ') + '; service.json: ' + JSON.stringify(state) + ')';
+};
 
 const stopped = (state: FixtureState) =>
   until('service port released', async () => await readAddress(state.address) === undefined ? true : undefined);
@@ -85,7 +94,7 @@ export const run = async (): Promise<void> => {
   notEqual(second.pid, first.pid);
   checks.push('restart replaces the process tree and releases its old port');
 
-  const terminal = vscode.window.terminals.find((item) => item.name === 'example-web');
+  const terminal = vscode.window.terminals.find((item) => item.name === 'example-web · dev');
   ok(terminal);
   terminal.dispose();
   await stopped(second);
@@ -99,10 +108,10 @@ export const run = async (): Promise<void> => {
     const address = blocker.address();
     ok(address && typeof address !== 'string');
     await writeFile(optionsPath, JSON.stringify({ port: address.port }));
-    const previousTerminal = vscode.window.terminals.find((item) => item.name === 'example-web');
+    const previousTerminal = vscode.window.terminals.find((item) => item.name === 'example-web · dev');
     await runCommand('start');
     await until('failed service keeps its own terminal', async () => {
-      const failedTerminal = vscode.window.terminals.find((item) => item.name === 'example-web');
+      const failedTerminal = vscode.window.terminals.find((item) => item.name === 'example-web · dev');
       return failedTerminal !== previousTerminal ? failedTerminal : undefined;
     });
     // Restart a failed session after removing the collision. A running

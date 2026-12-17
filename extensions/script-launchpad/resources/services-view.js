@@ -2,17 +2,47 @@
 (() => {
   const vscode = acquireVsCodeApi();
   const main = document.getElementById('services');
+  const live = document.getElementById('live');
   const summary = document.getElementById('summary');
+  const filter = document.getElementById('filter');
   const refresh = document.getElementById('refresh');
   const stopAll = document.getElementById('stop-all');
   const foldGroups = document.getElementById('fold-groups');
-  const savedFolds = vscode.getState();
-  const folds = {
-    group: new Map(savedFolds?.groups ?? []),
-    card: new Map(savedFolds?.cards ?? []),
-  };
 
-  const saveFolds = () => vscode.setState({ groups: [...folds.group], cards: [...folds.card] });
+  // Fold choices and the filter text survive while the view is hidden. Old
+  // fold keys from an earlier card layout simply never match again.
+  const saved = vscode.getState();
+  const folds = {
+    group: new Map(saved?.groups ?? []),
+    card: new Map(saved?.cards ?? []),
+    type: new Map(saved?.types ?? []),
+  };
+  let query = typeof saved?.query === 'string' ? saved.query : '';
+  filter.value = query;
+  let lastState;
+  let ticker;
+
+  const saveState = () => vscode.setState({ groups: [...folds.group], cards: [...folds.card], types: [...folds.type], query });
+
+  // Inline SVG keeps the webview free of an icon font. Every icon draws with
+  // currentColor, so it follows the theme like text does.
+  const ICONS = {
+    search: '<circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/>',
+    play: '<path d="M5 3.5v9l7-4.5z"/>',
+    stop: '<rect x="4" y="4" width="8" height="8" rx="1.2"/>',
+    restart: '<path d="M13 8a5 5 0 1 1-1.5-3.6"/><path d="M13 2.5v3h-3"/>',
+    open: '<path d="M9 3h4v4M13 3 7.5 8.5M11.5 9.5V13H3V4.5h3.5"/>',
+    terminal: '<rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="m5 6.5 2 1.5-2 1.5M8.5 10H11"/>',
+    copy: '<rect x="5.5" y="5.5" width="8" height="8" rx="1.2"/><path d="M3.5 10.5h-1v-8h8v1"/>',
+    // Collapse all and expand all, drawn like the VS Code tree toolbar.
+    fold: '<rect x="2.5" y="2.5" width="11" height="11" rx="2"/><path d="M5.5 8h5"/>',
+    unfold: '<rect x="2.5" y="2.5" width="11" height="11" rx="2"/><path d="M5.5 8h5M8 5.5v5"/>',
+    refresh: '<path d="M13 8a5 5 0 1 1-1.5-3.6"/><path d="M13 2.5v3h-3"/>',
+    stopAll: '<rect x="3.5" y="3.5" width="9" height="9" rx="1.5"/>',
+    chevron: '<path d="m4 6 4 4 4-4"/>',
+  };
+  const svgMarkup = (name) => '<svg viewBox="0 0 16 16" focusable="false">' + ICONS[name] + '</svg>';
+  for (const element of document.querySelectorAll('[data-icon]')) element.innerHTML = svgMarkup(element.dataset.icon);
 
   const phaseLabel = {
     idle: '未启动',
@@ -22,45 +52,160 @@
     failed: '异常退出',
     finished: '已完成',
   };
+  const isActive = (row) => row.phase === 'starting' || row.phase === 'running' || row.phase === 'stopping';
 
   const node = (tag, className, text) => {
     const element = document.createElement(tag);
-    element.className = className;
+    if (className) element.className = className;
     if (text !== undefined) element.textContent = text;
     return element;
   };
 
-  const action = (service, name, text, className = '') => {
-    const button = node('button', ('button ' + className).trim(), text);
+  const icon = (name, className = 'icon') => {
+    const element = node('span', className);
+    element.setAttribute('aria-hidden', 'true');
+    element.innerHTML = svgMarkup(name);
+    return element;
+  };
+
+  const pad = (value) => String(value).padStart(2, '0');
+
+  // Uptime of a running script: 04:09, or 1:04:09 after an hour.
+  const clock = (milliseconds) => {
+    const total = Math.max(0, Math.floor(milliseconds / 1000));
+    const hours = Math.floor(total / 3600);
+    const minutes = Math.floor(total / 60) % 60;
+    return (hours ? hours + ':' + pad(minutes) : pad(minutes)) + ':' + pad(total % 60);
+  };
+
+  // How long a script that ended ran: 18.2 秒, or 2 分 05 秒.
+  const spent = (milliseconds) => milliseconds < 60_000
+    ? (milliseconds / 1000).toFixed(1) + ' 秒'
+    : Math.floor(milliseconds / 60_000) + ' 分 ' + pad(Math.floor(milliseconds / 1000) % 60) + ' 秒';
+
+  // `scope` separates the copy of a row in the running section from the one in
+  // its card, so focus can be restored to the right button after a render.
+  const actionButton = (row, scope, name, iconName, title, tone) => {
+    const button = node('button', 'icon-button ' + tone);
     button.type = 'button';
+    button.title = title;
     button.dataset.action = name;
-    button.dataset.id = service.id;
-    button.dataset.focusKey = JSON.stringify([service.id, name]);
-    button.setAttribute('aria-label', text + ' · ' + service.name);
+    button.dataset.service = row.serviceId;
+    button.dataset.script = row.scriptName;
+    button.dataset.focusKey = JSON.stringify([scope, row.id, name]);
+    button.setAttribute('aria-label', title + ' · ' + row.scriptName);
+    button.append(icon(iconName));
     return button;
   };
 
-  const moreActions = (service, items) => {
-    if (!items.length) return;
-
-    const details = node('details', 'more');
-    if (items.every((item) => item.classList.contains('when-collapsed'))) {
-      details.classList.add('when-collapsed');
+  // Secondary actions come first and only show on hover or keyboard focus, so
+  // the always-visible primary action and stop stay at the right edge.
+  const rowActions = (row, scope) => {
+    const has = (command) => row.commands.includes(command);
+    const secondary = [];
+    const primary = [];
+    if (has('showTerminal')) secondary.push(['showTerminal', 'terminal', '查看日志']);
+    if (has('copy')) secondary.push(['copy', 'copy', '复制地址']);
+    if (row.phase === 'failed' && has('restart')) {
+      primary.push(['restart', 'restart', '重试', 'go']);
+    } else {
+      if (has('restart')) secondary.push(['restart', 'restart', '重启']);
+      if (has('start')) {
+        primary.push(row.phase === 'finished'
+          ? ['start', 'restart', '重新运行', 'start']
+          : ['start', 'play', '启动', 'start']);
+      }
     }
-    const toggle = node('summary', 'button icon-button', '···');
-    toggle.title = '更多操作';
-    toggle.setAttribute('aria-label', '更多操作 · ' + service.name);
-    toggle.dataset.focusKey = JSON.stringify([service.id, 'more']);
-    const menu = node('div', 'more-panel');
-    menu.append(...items);
-    details.append(toggle, menu);
-    return details;
+    if (has('open')) primary.push(['open', 'open', '在浏览器中打开', 'go']);
+    if (has('stop')) primary.push(['stop', 'stop', '停止', 'danger']);
+
+    const actions = node('div', 'row-actions');
+    for (const [name, iconName, title] of secondary) {
+      actions.append(actionButton(row, scope, name, iconName, title, 'secondary'));
+    }
+    for (const [name, iconName, title, tone] of primary) {
+      actions.append(actionButton(row, scope, name, iconName, title, tone));
+    }
+    return actions;
   };
 
-  // Everything starts folded; a choice made earlier in this webview wins.
-  const disclosure = (kind, id) => {
-    const details = node('details', kind === 'group' ? 'group' : 'card-disclosure');
-    details.open = folds[kind].get(id) ?? false;
+  const uptime = (row) => {
+    const time = node('span', 'uptime', clock(Date.now() - row.startedAt));
+    time.dataset.started = String(row.startedAt);
+    time.title = '已运行时长';
+    return time;
+  };
+
+  const rowMeta = (row, scope) => {
+    const meta = node('div', 'row-meta');
+    if (row.phase === 'running' && row.address) {
+      const address = row.address.replace(/^https?:\/\//, '');
+      if (row.commands.includes('open')) {
+        const link = actionButton(row, scope, 'open', 'open', '在浏览器中打开 ' + row.address, 'address');
+        link.replaceChildren(node('span', 'address-text', address));
+        meta.append(link);
+      } else {
+        meta.append(node('code', 'address', address));
+      }
+    } else if (row.phase === 'running') {
+      meta.append(node('span', '', '地址未识别'));
+    } else if (row.phase === 'starting') {
+      meta.append(node('span', '', '正在启动…'));
+    } else if (row.phase === 'stopping') {
+      meta.append(node('span', '', '正在停止…'));
+    } else if (row.phase === 'failed') {
+      const failure = node('span', 'failure', row.detail ?? phaseLabel.failed);
+      failure.title = row.detail ?? '';
+      meta.append(failure);
+    } else if (row.phase === 'finished') {
+      meta.append(node('span', '', '已完成'));
+    }
+
+    if (row.startedAt && row.phase !== 'stopping') meta.append(uptime(row));
+    if (row.duration !== undefined) meta.append(node('span', 'uptime', '用时 ' + spent(row.duration)));
+    return meta.childElementCount ? meta : undefined;
+  };
+
+  // One script inside a type card: the full script name, the command it runs
+  // and its state. `packageName` prefixes rows in the running section.
+  const renderRow = (row, scope, packageName) => {
+    const line = node('div', 'script-row');
+    line.dataset.id = row.id;
+    line.dataset.phase = row.phase;
+
+    const head = node('div', 'script-head');
+    const dot = node('span', 'status-dot');
+    dot.setAttribute('aria-hidden', 'true');
+    const title = node('span', 'script-title');
+    if (packageName) {
+      const owner = node('span', 'script-package', packageName);
+      owner.title = packageName;
+      title.append(owner);
+    }
+    const name = node('span', 'script-name', row.scriptName);
+    name.title = row.scriptName;
+    title.append(name);
+    if (row.alias) title.append(node('span', 'chip alias', row.alias));
+    if (row.lastUsed && scope === 'card') title.append(node('span', 'chip last-used', '上次'));
+    title.append(node('span', 'visually-hidden', '，' + phaseLabel[row.phase]));
+    head.append(dot, title, rowActions(row, scope));
+    line.append(head);
+
+    const command = node('div', 'script-command');
+    command.title = row.command;
+    command.append(node('span', 'prompt', '$'), node('span', 'command-text', row.command));
+    line.append(command);
+
+    const meta = rowMeta(row, scope);
+    if (meta) line.append(meta);
+    return line;
+  };
+
+  // Everything starts folded; a choice made earlier wins, and a filter opens
+  // every fold that holds a match.
+  const disclosure = (kind, id, className, forced) => {
+    const details = node('details', className);
+    details.open = forced || (folds[kind].get(id) ?? false);
     details.dataset.foldKind = kind;
     details.dataset.foldId = id;
     return details;
@@ -69,148 +214,253 @@
   const disclosureHeading = (kind, id, className) => {
     const heading = node('summary', 'disclosure ' + className);
     heading.dataset.focusKey = JSON.stringify([kind, id]);
-    const chevron = node('span', 'chevron');
-    chevron.setAttribute('aria-hidden', 'true');
-    heading.append(chevron);
+    heading.append(icon('chevron', 'icon chevron'));
     return heading;
   };
 
-  const renderCard = (service) => {
-    const card = node('article', 'card');
-    card.dataset.id = service.id;
-    card.dataset.phase = service.phase;
+  const counter = (rows, className) => {
+    const running = rows.filter((row) => row.phase === 'running').length;
+    const count = node('span', className, (running ? running + ' / ' : '') + rows.length);
+    count.classList.toggle('is-live', running > 0);
+    count.setAttribute('aria-label', running + ' 个运行中，共 ' + rows.length + ' 个脚本');
+    return count;
+  };
 
-    const has = (command) => service.commands.includes(command);
-    const details = disclosure('card', service.id);
-    const heading = disclosureHeading('card', service.id, 'card-heading');
-    const title = node('span', 'service-name', service.name);
-    title.title = service.directory;
-    const status = node('span', 'service-status', phaseLabel[service.phase]);
-    heading.append(title, status);
-    details.append(heading);
-    const body = node('div', 'card-details');
+  const typeClasses = (card, rows) => {
+    card.classList.toggle('has-live', rows.some((row) => row.phase === 'running'));
+    card.classList.toggle('has-pending', rows.some((row) => row.phase === 'starting' || row.phase === 'stopping'));
+    card.classList.toggle('has-failed', rows.some((row) => row.phase === 'failed'));
+  };
 
-    const environment = service.environment ?? (service.remembered ? '上次 · ' + service.remembered : undefined);
-    if (environment) {
-      body.append(node('p', 'environment', environment));
-    } else if (service.environmentCount > 1) {
-      body.append(node('p', 'message', service.environmentCount + ' 个可选环境'));
-    }
-
-    if (service.address && has('copy')) {
-      const address = node('div', 'endpoint');
-      const value = node('code', 'endpoint-value', service.address);
-      value.title = service.address;
-      const copy = action(service, 'copy', '复制地址', 'icon-button copy');
-      copy.textContent = '';
-      copy.title = '复制地址';
-      copy.append(node('span', 'icon icon-copy'));
-      address.append(value, copy);
-      body.append(address);
-    } else if (service.phase === 'running') {
-      body.append(node('p', 'message', '地址未识别'));
-    }
-
-    if (service.detail && (service.phase === 'failed' || service.phase === 'finished')) {
-      const detail = node('p', service.phase === 'failed' ? 'failure' : 'message', service.detail);
-      detail.title = service.detail;
-      body.append(detail);
-    }
-    if (service.relativePath !== '.') body.append(node('p', 'service-path', service.relativePath));
-    details.append(body);
-    card.append(details);
-
-    // Primary actions remain alongside the heading when the details are folded.
-    const actions = node('div', 'card-actions');
-    // A finished one-off script offers "run again" as its primary action, so
-    // its log stays in the secondary menu instead of taking the main slot.
-    const rerun = service.phase === 'finished';
-    const logsInline = has('showTerminal') && !has('open') && service.phase !== 'idle' && !rerun;
-    if (has('open')) {
-      actions.append(action(service, 'open', '打开', 'primary'));
-    } else if (logsInline) {
-      actions.append(action(service, 'showTerminal', '查看日志', 'primary'));
-    }
-    if (has('start') && (service.phase === 'idle' || rerun)) {
-      actions.append(action(service, 'start', rerun ? '重新运行' : '启动', 'primary'));
-    }
-    if (has('restart')) {
-      actions.append(action(service, 'restart', service.phase === 'failed' ? '重试' : '重启',
-        actions.childElementCount ? '' : 'primary'));
-    }
-    if (has('stop')) actions.append(action(service, 'stop', '停止', 'stop'));
-
-    const secondary = [];
-    if (has('switchEnvironment') && service.environmentCount > 1) {
-      secondary.push(action(service, 'switchEnvironment', '选择环境并启动'));
-    }
-    if (has('showTerminal') && !logsInline) secondary.push(action(service, 'showTerminal', '查看日志'));
-    if (has('copy')) secondary.push(action(service, 'copy', '复制地址', 'when-collapsed'));
-    const extra = moreActions(service, secondary);
-    if (extra) actions.append(extra);
-    if (actions.childElementCount) card.append(actions);
+  // A script of its own is a card holding only that script, so unrelated
+  // scripts are never forced together.
+  const singleCard = (row) => {
+    const card = node('section', 'type-card single');
+    typeClasses(card, [row]);
+    card.append(renderRow(row, 'card'));
     return card;
   };
 
-  const updateGroupToggle = () => {
-    const groups = [...main.querySelectorAll('.group')];
-    const anyOpen = groups.some((group) => group.open);
-    const label = anyOpen ? '折叠全部分组' : '展开全部分组';
-    foldGroups.disabled = !groups.length;
-    foldGroups.title = label;
-    foldGroups.setAttribute('aria-label', label);
-    foldGroups.classList.toggle('expand', !anyOpen);
+  // Scripts of one type, such as dev, dev:test and dev:us, share a card titled
+  // with the type. It folds like a package; its border reflects the liveliest
+  // script inside, so a folded card still shows what runs.
+  const typeCard = (owner, section, forced) => {
+    const id = owner.id + '\u0000' + section.type;
+    const card = disclosure('type', id, 'type-card', forced);
+    typeClasses(card, section.rows);
+    const head = disclosureHeading('type', id, 'type-head');
+    head.append(node('span', 'type-name', section.type), counter(section.rows, 'type-count'));
+    const body = node('div', 'type-body');
+    body.append(...section.rows.map((row) => renderRow(row, 'card')));
+    card.append(head, body);
+    return card;
   };
 
-  const render = ({ groups, active, running, scanning, message }) => {
-    const count = groups.reduce((total, group) => total + group.cards.length, 0);
-    const summaryText = running ? running + ' 个脚本运行中' : count ? count + ' 个脚本' : '';
+  // Every type with several scripts gets a folding card, every other script a
+  // card of its own, in the order the package lists them.
+  const renderSections = (owner, body, forced) => {
+    const cards = node('div', 'type-cards');
+    for (const section of owner.sections) {
+      if (section.rows.length > 1) cards.append(typeCard(owner, section, forced));
+      else cards.append(singleCard(section.rows[0]));
+    }
+    body.append(cards);
+  };
+
+  const cardRows = (card) => card.sections.flatMap((section) => section.rows);
+
+  // A package's own favicon, or a lettered badge whose colour is derived from
+  // the name, so every project has a recognisable icon of the same size.
+  const avatar = (name, iconUri) => {
+    if (iconUri) {
+      const image = node('img', 'avatar avatar-image');
+      image.src = iconUri;
+      image.alt = '';
+      image.setAttribute('aria-hidden', 'true');
+      return image;
+    }
+    const bare = name.replace(/^@[^/]+\//, '');
+    const letter = (bare.match(/[\p{L}\p{N}]/u)?.[0] ?? '?').toUpperCase();
+    const badge = node('span', 'avatar avatar-letter', letter);
+    badge.setAttribute('aria-hidden', 'true');
+    let hash = 0;
+    for (const character of name) hash = (hash * 31 + character.codePointAt(0)) >>> 0;
+    // Set through the CSSOM, which the content security policy allows.
+    badge.style.setProperty('--hue', String(hash % 360));
+    return badge;
+  };
+
+  // The heading of a package: its name in original case, and its path or the
+  // workspace folder it lives in when that adds information.
+  const packageHeading = (heading, card, hint) => {
+    const title = node('span', 'service-name', card.name);
+    title.title = card.directory;
+    heading.append(avatar(card.name, card.icon), title);
+    if (hint) {
+      const path = node('span', 'service-path', hint);
+      path.title = hint;
+      heading.append(path);
+    }
+    heading.append(counter(cardRows(card), 'card-count'));
+  };
+
+  const renderCard = (card, forced) => {
+    const rows = cardRows(card);
+    const article = node('article', 'card');
+    article.dataset.id = card.id;
+    article.classList.toggle('has-live', rows.some(isActive));
+    const details = disclosure('card', card.id, 'card-disclosure', forced);
+    const heading = disclosureHeading('card', card.id, 'card-heading');
+    packageHeading(heading, card, card.relativePath === '.' ? '' : card.relativePath);
+    details.append(heading);
+
+    const body = node('div', 'card-details');
+    renderSections(card, body, forced);
+    details.append(body);
+    article.append(details);
+    return article;
+  };
+
+  // Every word of the filter has to appear in the script name, its label or
+  // command, or in the package name or path.
+  const matches = (words, card, row) => {
+    if (!words.length) return true;
+    const text = [row.scriptName, row.alias ?? '', row.command, card.name, card.relativePath].join(' ').toLowerCase();
+    return words.every((word) => text.includes(word));
+  };
+
+  const filterGroups = (groups, words) => groups.map((group) => ({
+    ...group,
+    cards: group.cards.map((card) => ({
+      ...card,
+      sections: card.sections
+        .map((section) => ({ ...section, rows: section.rows.filter((row) => matches(words, card, row)) }))
+        .filter((section) => section.rows.length),
+    })).filter((card) => card.sections.length),
+  })).filter((group) => group.cards.length);
+
+  const renderLive = (groups) => {
+    const rows = groups.flatMap((group) => group.cards.flatMap((card) => card.sections
+      .flatMap((section) => section.rows).filter(isActive).map((row) => [row, card.name])));
+    live.hidden = !rows.length;
+    if (!rows.length) {
+      live.replaceChildren();
+      return;
+    }
+    const heading = node('div', 'live-heading');
+    heading.append(node('span', 'live-title', '运行中'), node('span', 'live-count', String(rows.length)));
+    live.replaceChildren(heading, ...rows.map(([row, packageName]) => renderRow(row, 'live', packageName)));
+  };
+
+  const updateGroupToggle = () => {
+    const all = [...main.querySelectorAll('details[data-fold-kind]')];
+    const anyOpen = all.some((details) => details.open);
+    const label = anyOpen ? '折叠全部' : '展开全部';
+    foldGroups.disabled = !all.length;
+    foldGroups.title = label;
+    foldGroups.setAttribute('aria-label', label);
+    foldGroups.querySelector('[data-icon]').innerHTML = svgMarkup(anyOpen ? 'fold' : 'unfold');
+  };
+
+  // The uptime ticks only while something shows one.
+  const updateTicker = () => {
+    const ticking = document.querySelector('[data-started]');
+    if (ticking && !ticker) {
+      ticker = window.setInterval(() => {
+        const now = Date.now();
+        for (const element of document.querySelectorAll('[data-started]')) {
+          element.textContent = clock(now - Number(element.dataset.started));
+        }
+      }, 1000);
+    } else if (!ticking && ticker) {
+      window.clearInterval(ticker);
+      ticker = undefined;
+    }
+  };
+
+  const render = (state) => {
+    const { groups, active, running, scanning, message } = state;
+    const allRows = groups.flatMap((group) => group.cards.flatMap((card) => card.sections.flatMap((section) => section.rows)));
+    const summaryText = running ? running + ' 个脚本运行中' : allRows.length ? '共 ' + allRows.length + ' 个脚本' : '';
     if (summary.textContent !== summaryText) summary.textContent = summaryText;
-    summary.classList.toggle('live', running > 0);
     refresh.disabled = scanning || Boolean(message);
-    refresh.classList.toggle('refreshing', scanning);
+    refresh.classList.toggle('spinning', scanning);
     stopAll.disabled = !active;
-    stopAll.title = active ? '停止当前窗口的全部脚本' : '没有需要停止的脚本';
+    stopAll.title = active ? '停止当前窗口的全部脚本（' + active + ' 个）' : '没有需要停止的脚本';
+    filter.disabled = !allRows.length;
     main.setAttribute('aria-busy', String(scanning));
 
     const focused = document.activeElement;
-    const restoreFocus = document.hasFocus() && main.contains(focused) && focused instanceof HTMLElement;
+    const restoreFocus = document.hasFocus() && (main.contains(focused) || live.contains(focused))
+      && focused instanceof HTMLElement;
     const focusKey = restoreFocus ? focused.dataset.focusKey : undefined;
     const focusedCard = restoreFocus ? focused.closest('.card')?.dataset.id : undefined;
     const focusedGroup = restoreFocus ? focused.closest('.group')?.dataset.foldId : undefined;
-    const expandedCard = main.querySelector('.more[open]')?.closest('.card')?.dataset.id;
 
-    if (!count) {
-      const text = message ?? (scanning ? '正在发现脚本…' : '打开包含 dev 脚本的工作区，或在设置中指定启动脚本。');
+    renderLive(groups);
+
+    if (!allRows.length) {
+      const text = message ?? (scanning ? '正在发现脚本…' : '打开包含 package.json 脚本的工作区，或在设置中指定启动脚本。');
       main.replaceChildren(node('p', 'empty', text));
       updateGroupToggle();
+      updateTicker();
       return;
     }
 
-    const sections = groups.map((group) => {
-      const section = disclosure('group', group.id);
+    const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const shown = filterGroups(groups, words);
+    if (!shown.length) {
+      main.replaceChildren(node('p', 'empty', '没有匹配「' + query.trim() + '」的脚本。'));
+      updateGroupToggle();
+      updateTicker();
+      return;
+    }
+
+    // While filtering every match is visible; the saved folds stay untouched.
+    const forced = words.length > 0;
+    const sections = shown.map((group) => {
+      const rows = group.cards.flatMap(cardRows);
+      const section = disclosure('group', group.id, 'group', forced);
+      // A folder that holds a single package shows that package directly, so
+      // the same name is not nested twice. Filtering never changes the level.
+      const only = groups.find((item) => item.id === group.id)?.cards.length === 1 ? group.cards[0] : undefined;
+      if (only) {
+        section.classList.add('package-group');
+        section.classList.toggle('has-live', rows.some(isActive));
+        const heading = disclosureHeading('group', group.id, 'group-heading package-heading');
+        const hint = only.relativePath !== '.' ? group.name + ' / ' + only.relativePath
+          : only.name !== group.name ? group.name : '';
+        packageHeading(heading, only, hint);
+        const body = node('div', 'card-details');
+        renderSections(only, body, forced);
+        section.append(heading, body);
+        return section;
+      }
+
+      section.classList.toggle('has-live', rows.some(isActive));
       const heading = disclosureHeading('group', group.id, 'group-heading');
       const name = node('span', 'group-name', group.name);
       name.title = group.name;
-      const runningCount = group.cards.filter((card) => card.phase === 'running').length;
-      const count = node('span', 'group-count', (runningCount ? runningCount + '/' : '') + group.cards.length);
-      count.setAttribute('aria-label', runningCount + ' 个运行中，共 ' + group.cards.length + ' 个脚本');
-      count.classList.toggle('live', runningCount > 0);
-      heading.append(name, count);
+      // The folder shows the root package's favicon when it has one.
+      const root = groups.find((item) => item.id === group.id)?.cards.find((card) => card.relativePath === '.');
+      heading.append(avatar(group.name, root?.icon), name, counter(rows, 'group-count'));
       section.append(heading);
-      for (const service of group.cards) {
-        const card = renderCard(service);
-        const menu = card.querySelector('.more');
-        if (menu && expandedCard === service.id) menu.open = true;
-        section.append(card);
+      // Like a directory tree: the root package's scripts sit directly in the
+      // folder, every other package is one level below with its path.
+      const body = node('div', 'group-body');
+      for (const card of group.cards) {
+        if (card.relativePath === '.') renderSections(card, body, forced);
+        else body.append(renderCard(card, forced));
       }
+      section.append(body);
       return section;
     });
     main.replaceChildren(...sections);
     updateGroupToggle();
+    updateTicker();
 
     if (restoreFocus) {
-      const matching = focusKey && [...main.querySelectorAll('[data-focus-key]')]
+      const matching = focusKey && [...document.querySelectorAll('[data-focus-key]')]
         .find((item) => item.dataset.focusKey === focusKey && item.getClientRects().length);
       const card = [...main.querySelectorAll('.card')].find((item) => item.dataset.id === focusedCard);
       const group = [...main.querySelectorAll('.group')].find((item) => item.dataset.foldId === focusedGroup);
@@ -219,24 +469,36 @@
     }
   };
 
+  const rerender = () => {
+    if (lastState) render(lastState);
+  };
+
+  filter.addEventListener('input', () => {
+    query = filter.value;
+    saveState();
+    rerender();
+  });
+
+  filter.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !filter.value) return;
+    filter.value = '';
+    query = '';
+    saveState();
+    rerender();
+    event.stopPropagation();
+  });
+
   document.addEventListener('click', (event) => {
     if (!(event.target instanceof Element)) return;
     const source = event.target;
-    const button = source.closest('button[data-action]');
-    for (const details of main.querySelectorAll('.more[open]')) {
-      if (!details.contains(source) || button) {
-        if (button && details.contains(button)) details.querySelector('summary').focus();
-        details.open = false;
-      }
-    }
     if (source.closest('#fold-groups')) {
-      const groups = [...main.querySelectorAll('.group')];
-      const open = groups.every((group) => !group.open);
-      for (const group of groups) {
-        group.open = open;
-        folds.group.set(group.dataset.foldId, open);
+      const all = [...main.querySelectorAll('details[data-fold-kind]')];
+      const open = all.every((details) => !details.open);
+      for (const details of all) {
+        details.open = open;
+        folds[details.dataset.foldKind].set(details.dataset.foldId, open);
       }
-      saveFolds();
+      saveState();
       updateGroupToggle();
       return;
     }
@@ -247,26 +509,25 @@
       const { foldKind, foldId } = details.dataset;
       details.open = !details.open;
       folds[foldKind].set(foldId, details.open);
-      saveFolds();
+      saveState();
       updateGroupToggle();
       return;
     }
+    const button = source.closest('button[data-action]');
     if (button && !button.disabled) {
-      vscode.postMessage({ type: 'action', action: button.dataset.action, id: button.dataset.id });
+      vscode.postMessage({
+        type: 'action',
+        action: button.dataset.action,
+        serviceId: button.dataset.service,
+        scriptName: button.dataset.script,
+      });
     }
   });
 
-  main.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape' || !(event.target instanceof Element)) return;
-    const details = event.target.closest('.more[open]');
-    if (!details) return;
-    details.open = false;
-    details.querySelector('summary').focus();
-    event.stopPropagation();
-  });
-
   window.addEventListener('message', ({ data }) => {
-    if (data?.type === 'state') render(data);
+    if (data?.type !== 'state') return;
+    lastState = data;
+    render(data);
   });
   vscode.postMessage({ type: 'ready' });
 })();

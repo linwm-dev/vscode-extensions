@@ -1,6 +1,7 @@
+import { spawn } from 'node:child_process';
 import * as vscode from 'vscode';
-import type { LaunchScript, Service } from './discovery';
-import { DevProcess, type ProcessExit } from './process';
+import { scriptKey, type LaunchScript, type Service } from './discovery';
+import { browserCommand, DevProcess, type ProcessExit } from './process';
 
 type Phase = 'idle' | 'starting' | 'running' | 'stopping' | 'failed' | 'finished';
 
@@ -12,7 +13,15 @@ export interface Session {
   terminal?: vscode.Terminal;
   address?: string;
   detail?: string;
+  // Epoch milliseconds. The view counts the uptime of an active script from
+  // startedAt and shows how long a finished one-off script took.
+  startedAt: number;
+  endedAt?: number;
 }
+
+// How long a freshly found address may still be replaced by a better one
+// before the browser is opened automatically.
+const OPEN_DELAY_MS = 500;
 
 export const isActive = (session?: Session): boolean =>
   session?.phase === 'starting' || session?.phase === 'running' || session?.phase === 'stopping';
@@ -20,7 +29,25 @@ export const isActive = (session?: Session): boolean =>
 export const serviceSettings = (service: Service) =>
   vscode.workspace.getConfiguration('scriptLaunchpad', vscode.Uri.file(service.groupId));
 
-export const openAddress = (address: string): Thenable<boolean> => vscode.env.openExternal(vscode.Uri.parse(address));
+// VS Code asks before opening any site outside its trusted domains, which
+// includes every LAN address a dev server prints. The address comes from the
+// script's own output, so a local window opens it in the system browser
+// directly. Remote windows keep openExternal, which also forwards the port.
+const openInSystemBrowser = (address: string): Promise<boolean> => {
+  const command = browserCommand(address);
+  if (!command || vscode.env.remoteName) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    const child = spawn(command[0], command[1], { detached: true, stdio: 'ignore', windowsHide: true });
+    child.once('error', () => resolve(false));
+    child.once('spawn', () => {
+      child.unref();
+      resolve(true);
+    });
+  });
+};
+
+export const openAddress = async (address: string): Promise<boolean> =>
+  await openInSystemBrowser(address) || vscode.env.openExternal(vscode.Uri.parse(address));
 
 export class ServiceRunner {
   readonly sessions = new Map<string, Session>();
@@ -29,18 +56,22 @@ export class ServiceRunner {
   constructor(private readonly changed: () => void) {}
 
   start(service: Service, script: LaunchScript): void {
-    const previous = this.sessions.get(service.id);
+    // Every script owns its own session, so one package can run several
+    // scripts at once and the terminal name has to tell them apart.
+    const key = scriptKey(service.id, script.name);
+    const label = service.name + ' · ' + script.name;
+    const previous = this.sessions.get(key);
     if (isActive(previous)) return;
 
-    const session: Session = { service, script, phase: 'starting' };
+    const session: Session = { service, script, phase: 'starting', startedAt: Date.now() };
     const output = new vscode.EventEmitter<string>();
     const write = (text: string) => output.fire(text.replace(/(?<!\r)\n/g, '\r\n'));
     const requestStop = () => {
       void this.stop(session).catch(() => vscode.window.showErrorMessage(
-        '无法停止 ' + service.name + '。可以从脚本列表重试。',
+        '无法停止 ' + label + '。可以从脚本列表重试。',
       ));
     };
-    this.sessions.set(service.id, session);
+    this.sessions.set(key, session);
     previous?.terminal?.dispose();
 
     const pty: vscode.Pseudoterminal = {
@@ -58,9 +89,14 @@ export class ServiceRunner {
               session.address = address;
               this.changed();
               if (firstAddress && serviceSettings(service).get('openBrowserOnReady', false)) {
-                void Promise.resolve(openAddress(address)).then((opened) => {
-                  if (!opened) void vscode.window.showWarningMessage('无法打开访问地址。');
-                }).catch(() => vscode.window.showWarningMessage('无法打开访问地址。'));
+                // Servers print their Local and Network lines together. Wait a
+                // moment so the browser opens the address finally chosen.
+                setTimeout(() => {
+                  if (session.phase !== 'running' || !session.address) return;
+                  void Promise.resolve(openAddress(session.address)).then((opened) => {
+                    if (!opened) void vscode.window.showWarningMessage('无法打开访问地址。');
+                  }).catch(() => vscode.window.showWarningMessage('无法打开访问地址。'));
+                }, OPEN_DELAY_MS);
               }
             },
             exit: (result) => {
@@ -71,7 +107,7 @@ export class ServiceRunner {
             if (session.phase !== 'starting') return;
             session.phase = 'running';
             this.changed();
-          });
+          }, serviceSettings(service).get('preferNetworkAddress', true));
         } catch (error) {
           this.finish(session, { code: null, signal: null, error: error as Error });
           write('\n' + session.detail + '\n');
@@ -81,8 +117,8 @@ export class ServiceRunner {
         session.terminal = undefined;
         output.dispose();
         requestStop();
-        if (!isActive(session) && this.sessions.get(service.id) === session) {
-          this.sessions.delete(service.id);
+        if (!isActive(session) && this.sessions.get(key) === session) {
+          this.sessions.delete(key);
         }
         this.changed();
       },
@@ -92,7 +128,7 @@ export class ServiceRunner {
     };
 
     try {
-      session.terminal = vscode.window.createTerminal({ name: service.name, pty });
+      session.terminal = vscode.window.createTerminal({ name: label, pty });
       session.terminal.show(true);
     } catch (error) {
       output.dispose();
@@ -136,6 +172,7 @@ export class ServiceRunner {
 
   private finish(session: Session, result: ProcessExit): void {
     const stopped = session.phase === 'stopping';
+    session.endedAt = Date.now();
     session.address = undefined;
     session.process = undefined;
     if (stopped) {
@@ -153,8 +190,9 @@ export class ServiceRunner {
         ? '启动失败，请检查包管理器和编辑器的 PATH。' + '\n' + result.error.message
         : '脚本异常退出（' + (result.signal ?? '退出码 ' + result.code) + '）。';
     }
-    if (session.phase === 'idle' && !session.terminal && this.sessions.get(session.service.id) === session) {
-      this.sessions.delete(session.service.id);
+    const key = scriptKey(session.service.id, session.script.name);
+    if (session.phase === 'idle' && !session.terminal && this.sessions.get(key) === session) {
+      this.sessions.delete(key);
     }
     this.changed();
   }

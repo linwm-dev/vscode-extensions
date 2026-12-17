@@ -13,6 +13,7 @@
   "engines": {
     "vscode": "^1.85.0"
   },
+  "icon": "resources/icon.png",
   "categories": ["Other"],
   "keywords": ["dev server", "npm scripts", "monorepo", "vite"],
   "main": "./dist/extension.js",
@@ -40,7 +41,7 @@
     },
     "commands": [
       { "command": "scriptLaunchpad.start", "title": "启动脚本", "category": "项目脚本", "icon": "$(play)" },
-      { "command": "scriptLaunchpad.switchEnvironment", "title": "选择环境并启动", "category": "项目脚本" },
+      { "command": "scriptLaunchpad.pickScript", "title": "选择脚本并启动", "category": "项目脚本" },
       { "command": "scriptLaunchpad.stop", "title": "停止脚本", "category": "项目脚本", "icon": "$(debug-stop)" },
       { "command": "scriptLaunchpad.restart", "title": "重启脚本", "category": "项目脚本", "icon": "$(refresh)" },
       { "command": "scriptLaunchpad.open", "title": "打开访问地址", "category": "项目脚本", "icon": "$(link-external)" },
@@ -79,6 +80,12 @@
           "scope": "resource",
           "description": "常规启动时直接使用仍然可用的上次环境。「选择环境并启动」始终可更换环境。"
         },
+        "scriptLaunchpad.preferNetworkAddress": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "脚本同时输出本机地址和局域网地址（如 Vite 的 Network:）时，优先使用局域网 IP 地址。关闭后优先使用 localhost。"
+        },
         "scriptLaunchpad.openBrowserOnReady": {
           "type": "boolean",
           "default": false,
@@ -107,6 +114,7 @@
   },
   "files": [
     "dist/extension.js",
+    "resources/icon.png",
     "resources/services.svg",
     "resources/services-view.js",
     "resources/services-view.css",
