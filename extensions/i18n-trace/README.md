@@ -216,7 +216,7 @@ pnpm --filter i18n-trace typecheck
 
 按 `F5` 选择「运行 I18nTrace」或「运行 I18nTrace（多根工作区）」。集成测试覆盖两个工作区场景，默认在 VS Code 1.85.0 中运行。
 
-发布时使用 `pnpm --filter i18n-trace package` 生成 VSIX，再按仓库的 `docs/release.md` 用 `i18n-trace-v<版本>` 标签发版。
+`pnpm --filter i18n-trace package` 将 VSIX 输出到根目录的 `artifacts/`，发版见[发布流程](https://github.com/linwm-dev/vscode-extensions/blob/main/docs/release.md)。
 
 ## 已知限制
 

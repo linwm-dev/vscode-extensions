@@ -1,6 +1,11 @@
 name: Release one extension
+run-name: Release ${{ inputs.tag || github.ref_name }} (${{ inputs.target || 'all' }})
 
+# 推送扩展标签时发布到 GitHub 和 VS Code Marketplace；手动运行用于重试或发布到其他渠道。
+# 各渠道互不影响，已发布过的版本会跳过，可以放心重复运行。
 on:
+  push:
+    tags: ['*-v[0-9]+.[0-9]+.[0-9]+']
   workflow_dispatch:
     inputs:
       tag:
@@ -10,37 +15,42 @@ on:
       target:
         description: Registry or release destination
         required: true
+        default: all
         type: choice
-        options: [github, marketplace, open-vsx]
+        options: [all, github, marketplace, open-vsx]
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ inputs.tag }}-${{ inputs.target }}
+  group: release-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
+
+env:
+  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
 
 jobs:
   package:
-    if: github.ref == 'refs/heads/main'
+    name: Check and package
+    if: github.event_name == 'push' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     outputs:
       vsix: ${{ steps.plan.outputs.vsix }}
+      title: ${{ steps.plan.outputs.title }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          ref: refs/tags/${{ inputs.tag }}
+          ref: refs/tags/${{ env.RELEASE_TAG }}
           fetch-depth: 0
           persist-credentials: false
       - name: Verify the selected tag is on main
         run: git merge-base --is-ancestor HEAD refs/remotes/origin/main
-      - uses: pnpm/setup@ab48ae04e3ab426a6ee9c1e34c4063ddc5db3405 # v3.2.0
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
         with:
           require-lockfile: true
       - id: plan
         env:
-          RELEASE_TAG: ${{ inputs.tag }}
           RELEASE_DIRECTORY: ${{ runner.temp }}/release
         run: pnpm release:plan "$RELEASE_TAG"
       - name: Check and package the selected extension
@@ -62,7 +72,8 @@ jobs:
           if-no-files-found: error
 
   github:
-    if: inputs.target == 'github'
+    name: GitHub Release
+    if: contains(fromJSON('["", "all", "github"]'), inputs.target || '')
     needs: package
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -79,48 +90,71 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ inputs.tag }}
+          TITLE: ${{ needs.package.outputs.title || env.RELEASE_TAG }}
           VSIX: ${{ needs.package.outputs.vsix }}
         run: |
           sha256sum -c "$VSIX.sha256"
-          gh release create "$RELEASE_TAG" "$VSIX" "$VSIX.sha256" \
-            --verify-tag --title "$RELEASE_TAG" --notes-file release-notes.md
+          # 已发布的附件不覆盖，避免同一版本出现两份不同的安装包。
+          if gh release view "$RELEASE_TAG" > /dev/null 2>&1; then
+            echo "::notice::$RELEASE_TAG 的 GitHub Release 已存在，跳过。"
+          else
+            gh release create "$RELEASE_TAG" "$VSIX" "$VSIX.sha256" \
+              --verify-tag --title "$TITLE" --notes-file release-notes.md
+          fi
 
-  registry:
-    if: inputs.target != 'github'
+  marketplace:
+    name: VS Code Marketplace
+    if: contains(fromJSON('["", "all", "marketplace"]'), inputs.target || '')
     needs: package
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    environment: ${{ inputs.target }}
+    permissions:
+      contents: read
+      # 换取市场的短期令牌（Trusted Publishing），仓库不保存长期密钥。
+      id-token: write
+    environment: marketplace
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      - uses: pnpm/setup@ab48ae04e3ab426a6ee9c1e34c4063ddc5db3405 # v3.2.0
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
         with:
           require-lockfile: true
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: extension-release
           path: release
-      - name: Verify package checksum
-        working-directory: release
-        env:
-          VSIX: ${{ needs.package.outputs.vsix }}
-        run: sha256sum -c "$VSIX.sha256"
       - name: Publish to VS Code Marketplace
-        if: inputs.target == 'marketplace'
         env:
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
           VSIX: ${{ needs.package.outputs.vsix }}
         run: |
-          test -n "$VSCE_PAT"
-          pnpm exec vsce publish --packagePath "release/$VSIX"
+          (cd release && sha256sum -c "$VSIX.sha256")
+          pnpm exec vsce publish --oidc --skip-duplicate --packagePath "release/$VSIX"
+
+  open-vsx:
+    name: Open VSX
+    if: inputs.target == 'open-vsx'
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    environment: open-vsx
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with:
+          require-lockfile: true
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: extension-release
+          path: release
       - name: Publish to Open VSX
-        if: inputs.target == 'open-vsx'
         env:
-          OVSX_PAT: ${{ secrets.OVSX_PAT }}
           VSIX: ${{ needs.package.outputs.vsix }}
         run: |
-          test -n "$OVSX_PAT"
-          pnpm exec ovsx publish "release/$VSIX"
+          (cd release && sha256sum -c "$VSIX.sha256")
+          pnpm exec ovsx publish --trusted-publishing --skip-duplicate "release/$VSIX"

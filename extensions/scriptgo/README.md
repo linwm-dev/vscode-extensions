@@ -44,4 +44,4 @@
 
 支持 VS Code 1.85 及以上版本的本地桌面工作区。终端用于展示日志和停止脚本，Vite 等工具的交互式终端快捷键在这里不可用。正常关闭或重载窗口时会请求停止本窗口启动的脚本。编辑器被强制退出或崩溃时，可能要在系统中手动停止残留进程。
 
-在 Monorepo 根目录运行 `pnpm --filter scriptgo package` 生成 VSIX。用「从 VSIX 安装」安装后即可打开「项目脚本」视图。
+在 Monorepo 根目录运行 `pnpm --filter scriptgo package`，VSIX 输出到 `artifacts/`。用「从 VSIX 安装」安装后即可打开「项目脚本」视图。
