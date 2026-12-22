@@ -25,6 +25,18 @@ export interface LocaleEntry {
   range?: vscode.Range;
 }
 
+/** key 映射表中的一项：代码使用的 key → 语言文件中的 key。 */
+export interface KeyMapping {
+  /** 代码中使用的 key，例如 "common.confirm" */
+  key: string;
+  /** 语言文件中的 key，例如 "button_confirm_text" */
+  sourceKey: string;
+  /** 映射表文件 */
+  uri: vscode.Uri;
+  /** 该项在映射表中的位置，作为跳转目标 */
+  range: vscode.Range;
+}
+
 /** 解析器拿到的上下文（由 ProjectScanner 推断后传入）。 */
 export interface ParseContext {
   /** 该文件对应的 locale 代码 */

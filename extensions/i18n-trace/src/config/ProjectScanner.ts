@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
-import { I18nTraceConfig } from './ConfigService';
+import { ConfigService } from './ConfigService';
+import { ProjectScope } from './projectScope';
 import { LocaleParserRegistry } from '../adapters/locale/registry';
 import { isLocaleCode } from './localeCodes';
 import { analyzeLocalePath } from './localePath';
@@ -15,59 +16,37 @@ export interface LocaleFile {
   locale: string;
   /** 推断出的命名空间（一个 locale 拆多文件时），单文件时为 undefined */
   namespace?: string;
-  /** 所属工作区目录 */
-  workspaceFolder: string;
+  /** 所属索引范围，见 {@link ProjectScope} */
+  scopeId: string;
   /**
-   * 目录深度权重：越靠近工作区根越小。
+   * 目录深度权重：越靠近范围根目录越小。
    * 用于 monorepo / 多 locale 目录时 key 冲突的「就近覆盖」排序。
    */
   depth: number;
 }
 
 /**
- * 扫描工作区，定位语言文件并推断其 locale。
+ * 扫描各索引范围，定位语言文件并推断其 locale。
  * 自动检测目录用配置的 glob；当 localeDirs 非空时完全以配置为准。
  */
 export class ProjectScanner {
   constructor(private readonly parsers: LocaleParserRegistry) {}
 
-  async scan(config: I18nTraceConfig): Promise<LocaleFile[]> {
-    const folders = vscode.workspace.workspaceFolders ?? [];
-    if (folders.length === 0) {
-      return [];
-    }
-
+  async scan(config: ConfigService): Promise<LocaleFile[]> {
     const files: LocaleFile[] = [];
-    for (const folder of folders) {
-      const uris = await this.findInFolder(folder, config);
-      for (const uri of uris) {
-        // 嵌套根目录只归最具体的项目，不能同时被外层根目录收录。
-        if (vscode.workspace.getWorkspaceFolder(uri)?.uri.toString() !== folder.uri.toString()) {
+    for (const scope of config.getScopes()) {
+      if (!config.get(scope.root).enabled) {
+        continue;
+      }
+      for (const uri of await this.findInScope(scope, config)) {
+        // 嵌套的范围只归最具体的一层，不能同时被外层收录。
+        if (config.getScope(uri)?.id !== scope.id) {
           continue;
         }
-        const ext = path.extname(uri.fsPath).slice(1).toLowerCase();
-        if (!this.parsers.supports(ext)) {
-          continue;
+        const file = this.classify(uri, scope);
+        if (file) {
+          files.push(file);
         }
-        const info = analyzeLocalePath(uri.fsPath);
-        // 代码文件（js/ts）若既非 locale 命名、父目录也非 locale，多半是 i18n 的
-        // 入口 / 工具文件（index.ts、helper.ts、types.ts），跳过以免污染 locale 列表与日志。
-        // 用户用 localeDirs 显式指定时不做这层过滤（尊重用户判断）。
-        if (
-          config.localeDirs.length === 0 &&
-          /^(js|ts|mjs|cjs)$/.test(ext) &&
-          !isLocaleCode(info.locale)
-        ) {
-          continue;
-        }
-        const rel = path.relative(folder.uri.fsPath, uri.fsPath);
-        files.push({
-          uri,
-          locale: info.locale,
-          namespace: info.namespace,
-          workspaceFolder: folder.uri.fsPath,
-          depth: rel.split(/[\\/]/).length,
-        });
       }
     }
 
@@ -76,34 +55,59 @@ export class ProjectScanner {
     return files;
   }
 
-  private async findInFolder(
-    folder: vscode.WorkspaceFolder,
-    config: I18nTraceConfig,
-  ): Promise<vscode.Uri[]> {
-    const exts = `{${this.parsers.supportedExtensions.join(',')}}`;
-
-    if (config.localeDirs.length > 0) {
-      const results: vscode.Uri[] = [];
-      for (const entry of config.localeDirs) {
-        const pattern = /[*?{}[\]]/.test(entry) ? entry : `${entry.replace(/[\\/]+$/, '')}/**/*.${exts}`;
-        const found = await vscode.workspace.findFiles(
-          new vscode.RelativePattern(folder, pattern),
-          '**/node_modules/**',
-          MAX_LOCALE_FILES,
-        );
-        this.warnIfTruncated(found.length, pattern);
-        results.push(...found);
-      }
-      return dedupe(results);
+  /** 该范围内语言文件的查找规则；扫描与文件监听共用，保证两者收录的文件一致。 */
+  getPatterns(scope: ProjectScope, config: ConfigService): vscode.RelativePattern[] {
+    if (scope.localeDirs.length === 0) {
+      return [new vscode.RelativePattern(scope.root, config.get(scope.root).localeFileGlob)];
     }
-
-    const found = await vscode.workspace.findFiles(
-      new vscode.RelativePattern(folder, config.localeFileGlob),
-      '**/node_modules/**',
-      MAX_LOCALE_FILES,
+    const exts = `{${this.parsers.supportedExtensions.join(',')}}`;
+    return scope.localeDirs.map(
+      (entry) =>
+        new vscode.RelativePattern(
+          scope.root,
+          /[*?{}[\]]/.test(entry) ? entry : `${entry.replace(/[\\/]+$/, '')}/**/*.${exts}`,
+        ),
     );
-    this.warnIfTruncated(found.length, config.localeFileGlob);
-    return found;
+  }
+
+  /** 判断范围内的文件是否为语言文件；不是时返回 undefined。调用方保证文件符合 {@link getPatterns}。 */
+  classify(uri: vscode.Uri, scope: ProjectScope): LocaleFile | undefined {
+    const ext = path.extname(uri.fsPath).slice(1).toLowerCase();
+    if (!this.parsers.supports(ext) || uri.toString() === scope.keyMap?.toString()) {
+      return undefined;
+    }
+    const info = analyzeLocalePath(uri.fsPath);
+    // 代码文件（js/ts）若既非 locale 命名、父目录也非 locale，多半是 i18n 的
+    // 入口 / 工具文件（index.ts、helper.ts、types.ts），跳过以免污染 locale 列表与日志。
+    // 用户用 localeDirs 显式指定时不做这层过滤（尊重用户判断）。
+    if (
+      scope.localeDirs.length === 0 &&
+      /^(js|ts|mjs|cjs)$/.test(ext) &&
+      !isLocaleCode(info.locale)
+    ) {
+      return undefined;
+    }
+    return {
+      uri,
+      locale: info.locale,
+      namespace: info.namespace,
+      scopeId: scope.id,
+      depth: path.relative(scope.root.fsPath, uri.fsPath).split(/[\\/]/).length,
+    };
+  }
+
+  private async findInScope(scope: ProjectScope, config: ConfigService): Promise<vscode.Uri[]> {
+    const results: vscode.Uri[] = [];
+    for (const pattern of this.getPatterns(scope, config)) {
+      const found = await vscode.workspace.findFiles(
+        pattern,
+        '**/node_modules/**',
+        MAX_LOCALE_FILES,
+      );
+      this.warnIfTruncated(found.length, pattern.pattern);
+      results.push(...found);
+    }
+    return dedupe(results);
   }
 
   /**

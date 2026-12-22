@@ -32,7 +32,7 @@ describe('多项目隔离（真实 VS Code 工作区）', () => {
   const adapters = new FrameworkAdapterRegistry();
 
   before(async () => {
-    assert.strictEqual(vscode.workspace.workspaceFolders?.length, 4);
+    assert.strictEqual(vscode.workspace.workspaceFolders?.length, 5);
     config = new ConfigService();
     const parsers = new LocaleParserRegistry();
     manager = new IndexManager(config, parsers, new ProjectScanner(parsers));
@@ -99,7 +99,7 @@ describe('多项目隔离（真实 VS Code 工作区）', () => {
     const emptyDoc = await vscode.workspace.openTextDocument(fixture('project-empty'));
     assert.ok(provider.provideInlayHints(emptyDoc, new vscode.Range(0, 0, 1, 0)).some((hint) => label(hint).includes('⚠️')));
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');
-    assert.strictEqual(manager.getProjectFolder(), undefined);
+    assert.strictEqual(manager.getScope(), undefined);
     assert.deepStrictEqual(manager.index.getLocales(), []);
   });
 

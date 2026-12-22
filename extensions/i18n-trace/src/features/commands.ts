@@ -17,7 +17,8 @@ export function registerCommands(
 
   store.add(
     vscode.commands.registerCommand('i18nTrace.switchDisplayLocale', async () => {
-      if (!indexManager.getProjectFolder()) {
+      const scope = indexManager.getScope();
+      if (!scope) {
         void vscode.window.showInformationMessage('I18nTrace：请先打开要切换语种的项目文件。');
         return;
       }
@@ -35,7 +36,7 @@ export function registerCommands(
         { title: 'I18nTrace：选择气泡显示语种' },
       );
       if (picked) {
-        await config.setDisplayLocale(picked.label);
+        await config.setDisplayLocale(picked.label, scope.root);
       }
     }),
   );
@@ -46,7 +47,7 @@ export function registerCommands(
         { location: vscode.ProgressLocation.Window, title: 'I18nTrace：重建索引' },
         () => indexManager.rebuild(),
       );
-      const project = indexManager.getProjectFolder();
+      const project = indexManager.getScope();
       void vscode.window.showInformationMessage(
         project
           ? `I18nTrace：${project.name} 索引完成，locale = [${indexManager.index.getLocales().join(', ') || '无'}]`
@@ -57,7 +58,8 @@ export function registerCommands(
 
   store.add(
     vscode.commands.registerCommand('i18nTrace.toggleInlayHints', async () => {
-      await config.setInlayHintsEnabled(!config.value.inlayHints.enabled);
+      const resource = indexManager.getScope()?.root;
+      await config.setInlayHintsEnabled(!config.get(resource).inlayHints.enabled, resource);
     }),
   );
 
@@ -81,7 +83,7 @@ export function registerCommands(
             0,
           );
           const calls = adapter.extractCalls(editor.document, full, {
-            functionNames: config.value.translationFunctions,
+            functionNames: config.get(editor.document.uri).translationFunctions,
           });
           logger.append(`适配器 ${adapter.id} 提取到 ${calls.length} 个静态 i18n 调用：`);
           const seen = new Set<string>();
@@ -102,7 +104,11 @@ export function registerCommands(
               const arrow = k === call.key ? '' : ` → ${k}`;
               return hit.locales.length > 0
                 ? `${k}${arrow} [${hit.locales.join(',')}]${hit.sample ? `「${hit.sample}」` : ''}`
-                : `${k}${arrow} ✗不存在`;
+                : `${k}${arrow} ✗${
+                    indexManager.getIndex(editor.document.uri).getRegisteredKey(k)
+                      ? '已登记，语言文件没有译文'
+                      : '不存在'
+                  }`;
             });
             logger.append(`  ✓ ${call.key} — ${shown.join(' + ')}`);
           }

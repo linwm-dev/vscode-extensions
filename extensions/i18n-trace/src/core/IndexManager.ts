@@ -4,7 +4,10 @@ import { I18nIndex } from './I18nIndex';
 import { LocaleParserRegistry } from '../adapters/locale/registry';
 import { ProjectScanner, LocaleFile } from '../config/ProjectScanner';
 import { ConfigService } from '../config/ConfigService';
-import { analyzeLocalePath } from '../config/localePath';
+import { LocaleEntry } from './types';
+import { ProjectScope } from '../config/projectScope';
+import { parseKeyMap } from '../adapters/locale/keyMap';
+import { KeyMapSource } from './KeyMapSource';
 import { DisposableStore } from '../util/disposable';
 import { logger } from '../util/logger';
 
@@ -20,15 +23,22 @@ export interface FileDiag {
   error?: string;
 }
 
+/** 一个索引范围的数据；配置了 key 映射表时，索引内容由映射表与语言文件连接得到。 */
+interface ScopeState {
+  scope: ProjectScope;
+  index: I18nIndex;
+  keyMap?: KeyMapSource;
+}
+
 /**
  * 负责把「语言文件」变成「索引内容」，并维护增量更新。
  * - 首次 / 结构性配置变化：全量 scan + 解析
- * - 单个语言文件增删改：只重解析该文件
+ * - 单个语言文件或 key 映射表增删改：只重解析该文件
  */
 export class IndexManager {
   private readonly store = new DisposableStore();
-  /** 每个项目根目录拥有独立索引；无项目上下文时返回空索引，不能借用其它项目。 */
-  private readonly projectIndexes = new Map<string, I18nIndex>();
+  /** 每个索引范围拥有独立索引；无项目上下文时返回空索引，不能借用其它项目。 */
+  private readonly states = new Map<string, ScopeState>();
   private readonly emptyIndex = new I18nIndex();
   private readonly changeEmitter = new vscode.EventEmitter<void>();
   readonly onDidChange = this.changeEmitter.event;
@@ -38,19 +48,20 @@ export class IndexManager {
     return this.getIndex();
   }
 
-  getProjectFolder(resource?: vscode.Uri): vscode.WorkspaceFolder | undefined {
+  /** 文件所属的索引范围；省略时取活动文件，只有一个根目录时允许无活动文件。 */
+  getScope(resource?: vscode.Uri): ProjectScope | undefined {
     const uri = resource ?? vscode.window.activeTextEditor?.document.uri;
     if (uri) {
-      return vscode.workspace.getWorkspaceFolder(uri);
+      return this.config.getScope(uri);
     }
     const folders = vscode.workspace.workspaceFolders ?? [];
-    return folders.length === 1 ? folders[0] : undefined;
+    return folders.length === 1 ? this.config.getScope(folders[0].uri) : undefined;
   }
 
   /** 编辑器提供者必须显式传入正在处理的文档，不能依赖活动编辑器。 */
   getIndex(resource?: vscode.Uri): I18nIndex {
-    const folder = this.getProjectFolder(resource);
-    return folder ? this.projectIndexes.get(folder.uri.fsPath) ?? this.emptyIndex : this.emptyIndex;
+    const scope = this.getScope(resource);
+    return (scope && this.states.get(scope.id)?.index) ?? this.emptyIndex;
   }
 
   /** uriString → 该文件的完整扫描信息，供单文件增量更新时复用。 */
@@ -61,7 +72,6 @@ export class IndexManager {
 
   /** 上一次全量扫描的每文件结果，供 i18nTrace.showDiagnostics 使用 */
   private lastScan: FileDiag[] = [];
-  private lastScanMeta = '';
 
   constructor(
     private readonly config: ConfigService,
@@ -76,16 +86,16 @@ export class IndexManager {
   }
 
   dispose(): void {
-    for (const index of this.projectIndexes.values()) {
+    for (const { index } of this.states.values()) {
       index.dispose();
     }
-    this.projectIndexes.clear();
+    this.states.clear();
     this.store.dispose();
   }
 
-  /** 该 uri 是否是当前索引纳入的语言文件。 */
+  /** 该 uri 是否是当前索引纳入的语言文件或 key 映射表。 */
   isTrackedLocaleFile(uri: vscode.Uri): boolean {
-    return this.fileInfo.has(uri.toString());
+    return this.fileInfo.has(uri.toString()) || this.isKeyMapFile(uri);
   }
 
   /** 供 watcher 判断新建文件是否符合语言文件命名。 */
@@ -119,46 +129,48 @@ export class IndexManager {
   private async doRebuild(): Promise<void> {
     // 整轮重建包在一个批次里：只重算一次派生结构、只广播一次刷新，
     // 且扫描期间索引仍持有上一轮数据，气泡不会先消失再出现。
-    const folders = vscode.workspace.workspaceFolders ?? [];
-    const roots = new Set(folders.map((folder) => folder.uri.fsPath));
-    for (const [root, index] of this.projectIndexes) {
-      if (!roots.has(root)) {
+    const scopes = this.config.getScopes();
+    const scopeIds = new Set(scopes.map((scope) => scope.id));
+    for (const [id, { index }] of this.states) {
+      if (!scopeIds.has(id)) {
         index.dispose();
-        this.projectIndexes.delete(root);
+        this.states.delete(id);
       }
     }
-    for (const root of roots) {
-      if (!this.projectIndexes.has(root)) {
-        const index = new I18nIndex();
-        index.setOptions({ keyPrefixes: this.config.value.keyPrefixes });
-        this.projectIndexes.set(root, index);
-      }
+    for (const scope of scopes) {
+      this.states.set(scope.id, {
+        scope,
+        index: this.states.get(scope.id)?.index ?? new I18nIndex(),
+        keyMap: scope.keyMap ? new KeyMapSource() : undefined,
+      });
     }
-    const indexes = [...this.projectIndexes.values()];
+    this.syncIndexOptions();
+    const states = [...this.states.values()];
+    const indexes = states.map((state) => state.index);
     for (const index of indexes) {
       index.beginBatch();
       index.clear();
+      index.setRegisteredKeys([]);
     }
     let files: LocaleFile[] = [];
     try {
       this.fileInfo.clear();
       this.lastScan = [];
 
-      if (!this.config.value.enabled) {
-        return;
+      for (const state of states) {
+        if (state.keyMap && this.config.get(state.scope.root).enabled) {
+          this.lastScan.push(await this.parseKeyMapInto(state, state.keyMap));
+        }
       }
 
-      const cfg = this.config.value;
-      this.lastScanMeta =
-        cfg.localeDirs.length > 0
-          ? `localeDirs = ${JSON.stringify(cfg.localeDirs)}`
-          : `localeFileGlob = ${cfg.localeFileGlob}`;
-
-      files = await this.scanner.scan(cfg);
+      files = await this.scanner.scan(this.config);
       for (const file of files) {
         this.fileInfo.set(file.uri.toString(), file);
         const diag = await this.parseInto(file);
         this.lastScan.push(diag);
+      }
+      for (const state of states) {
+        this.applyKeyMap(state);
       }
     } finally {
       for (const index of indexes) {
@@ -169,7 +181,7 @@ export class IndexManager {
 
     const locales = [...new Set(indexes.flatMap((index) => index.getLocales()))].sort();
     const summary = `索引完成：${files.length} 个语言文件，${
-      this.projectIndexes.size
+      this.states.size
     } 个项目，${locales.length} 个 locale [${locales.join(', ')}]，共 ${this.lastScan.reduce(
       (n, d) => n + d.entries,
       0,
@@ -177,7 +189,7 @@ export class IndexManager {
     logger.info(summary);
     if (files.length === 0) {
       logger.warn(
-        `没有扫到任何语言文件。检查 ${this.lastScanMeta}，或用设置 i18nTrace.localeDirs 手动指定目录。`,
+        '没有扫到任何语言文件。可运行「I18nTrace: 显示诊断信息」查看扫描依据，或用设置 i18nTrace.localeDirs 手动指定目录。',
       );
     }
     for (const d of this.lastScan) {
@@ -198,10 +210,10 @@ export class IndexManager {
    * 误伤概率低，且比截断列表更符合预期。
    */
   buildLocaleExcludeGlob(resource?: vscode.Uri): string {
-    const folder = this.getProjectFolder(resource);
+    const scope = this.getScope(resource);
     const files: string[] = [];
     for (const file of this.fileInfo.values()) {
-      if (file.workspaceFolder !== folder?.uri.fsPath) {
+      if (file.scopeId !== scope?.id) {
         continue;
       }
       files.push(toGlobPath(this.relPath(file.uri)));
@@ -228,16 +240,46 @@ export class IndexManager {
     return fallback;
   }
 
+  /**
+   * 当前范围内划出的子项目目录（逗号分隔的 glob）。
+   * 子项目有自己的 key，外层按译文反查得到的 key 不适用于它们。
+   */
+  buildNestedScopeExcludeGlob(resource?: vscode.Uri): string {
+    const scope = this.getScope(resource);
+    if (!scope) {
+      return '';
+    }
+    return this.config
+      .getScopes()
+      .filter((item) => item.id !== scope.id && item.root.path.startsWith(`${scope.root.path}/`))
+      .map((item) => `${toGlobPath(this.relPath(item.root))}/**`)
+      .join(',');
+  }
+
   /** 生成一份可读的诊断报告（供命令写入输出频道）。 */
   buildDiagnosticsReport(activeDoc?: vscode.TextDocument): string {
     const resource = activeDoc?.uri;
-    const folder = this.getProjectFolder(resource);
+    const scope = this.getScope(resource);
     const index = this.getIndex(resource);
     const lines: string[] = [];
     lines.push('════════ I18nTrace 诊断 ════════');
     lines.push(`工作区：${(vscode.workspace.workspaceFolders ?? []).map((f) => f.uri.fsPath).join(', ') || '（无）'}`);
-    lines.push(`扫描依据：${this.lastScanMeta || '（尚未扫描）'}`);
-    lines.push(`当前项目：${folder?.uri.fsPath ?? '（无，请打开项目内的文件）'}`);
+    lines.push(`当前项目：${scope?.root.fsPath ?? '（无，请打开项目内的文件）'}`);
+    if (scope) {
+      lines.push(
+        scope.localeDirs.length > 0
+          ? `扫描依据：localeDirs = ${JSON.stringify(scope.localeDirs)}`
+          : `扫描依据：localeFileGlob = ${this.config.get(scope.root).localeFileGlob}`,
+      );
+      const mappings = this.states.get(scope.id)?.keyMap?.getMappings();
+      if (scope.keyMap && mappings) {
+        const untranslated = mappings.filter(({ key }) => !index.hasKey(key));
+        lines.push(`key 映射表：${this.relPath(scope.keyMap)}（${mappings.length} 个 key）`);
+        lines.push(
+          `没有译文的 key：${untranslated.map((m) => `${m.key} → ${m.sourceKey}`).join('、') || '无'}`,
+        );
+      }
+    }
     lines.push(`locale：[${index.getLocales().join(', ') || '无'}]`);
     lines.push(`displayLocale：${this.resolveDisplayLocale(resource) ?? '（无）'}`);
     lines.push(`sourceLocale：${this.resolveSourceLocale(resource) ?? '（无）'}`);
@@ -273,35 +315,83 @@ export class IndexManager {
   }
 
   async updateFile(uri: vscode.Uri): Promise<void> {
-    if (!this.config.value.enabled || !this.supportsExtension(uri)) {
+    if (!this.config.get(uri).enabled || !this.supportsExtension(uri)) {
       return;
     }
-    const folder = vscode.workspace.getWorkspaceFolder(uri);
-    if (!folder || !this.projectIndexes.has(folder.uri.fsPath)) {
+    const scope = this.config.getScope(uri);
+    const state = scope && this.states.get(scope.id);
+    if (!state) {
       return;
     }
-    let file = this.fileInfo.get(uri.toString());
-    if (!file) {
-      // 新建文件：重新推断并纳入
-      const info = analyzeLocalePath(uri.fsPath);
-      file = {
-        uri,
-        locale: info.locale,
-        namespace: info.namespace,
-        workspaceFolder: folder.uri.fsPath,
-        depth: 0,
-      };
+    if (state.keyMap && this.isKeyMapFile(uri)) {
+      await this.parseKeyMapInto(state, state.keyMap);
+    } else {
+      // 新文件按与全量扫描相同的规则判断，避免把 i18n 目录中的普通代码文件当成语言文件
+      const file = this.fileInfo.get(uri.toString()) ?? this.scanner.classify(uri, state.scope);
+      if (!file) {
+        return;
+      }
       this.fileInfo.set(uri.toString(), file);
+      await this.parseInto(file);
     }
-    await this.parseInto(file);
+    this.applyKeyMap(state);
     this.changeEmitter.fire();
   }
 
   removeFile(uri: vscode.Uri): void {
-    const file = this.fileInfo.get(uri.toString());
-    if (file && this.fileInfo.delete(uri.toString())) {
-      this.projectIndexes.get(file.workspaceFolder)?.removeFile(uri);
-      this.changeEmitter.fire();
+    const scope = this.config.getScope(uri);
+    const state = scope && this.states.get(scope.id);
+    if (state?.keyMap && this.isKeyMapFile(uri)) {
+      state.keyMap.setMappings([]);
+    } else if (state && this.fileInfo.delete(uri.toString())) {
+      state.keyMap?.removeTranslations(uri.toString());
+      state.index.removeFile(uri);
+    } else {
+      return;
+    }
+    this.applyKeyMap(state);
+    this.changeEmitter.fire();
+  }
+
+  private isKeyMapFile(uri: vscode.Uri): boolean {
+    return this.config.getScope(uri)?.keyMap?.toString() === uri.toString();
+  }
+
+  /** 读取映射表；编辑过程中暂时无法解析时保留上一次的结果，避免气泡整体消失。 */
+  private async parseKeyMapInto({ scope }: ScopeState, source: KeyMapSource): Promise<FileDiag> {
+    const uri = scope.keyMap!;
+    const diag = { path: vscode.workspace.asRelativePath(uri, true), locale: 'key 映射表' };
+    try {
+      const mappings = parseKeyMap(
+        uri,
+        await readLocaleText(uri),
+        this.config.get(uri).keySeparator,
+      );
+      if (!mappings) {
+        throw new Error('没有找到完整的对象字面量');
+      }
+      source.setMappings(mappings);
+      return { ...diag, entries: mappings.length };
+    } catch (err) {
+      return { ...diag, entries: source.getMappings().length, error: (err as Error).message };
+    }
+  }
+
+  /** 映射表或译文变化后，重新连接并写入索引；没有映射表的范围不处理。 */
+  private applyKeyMap({ scope, index, keyMap }: ScopeState): void {
+    if (keyMap && scope.keyMap) {
+      index.setRegisteredKeys(keyMap.getMappings());
+      index.replaceFile(scope.keyMap, keyMap.join());
+    }
+  }
+
+  /** 有映射表时译文先交给映射表，连接后再进入索引。 */
+  private storeEntries(file: LocaleFile, entries: LocaleEntry[]): void {
+    const state = this.states.get(file.scopeId);
+    if (state?.keyMap) {
+      state.keyMap.setTranslations(file.uri.toString(), entries);
+    } else {
+      state?.index.replaceFile(file.uri, entries);
     }
   }
 
@@ -323,9 +413,9 @@ export class IndexManager {
       const entries = parser.parse(file.uri, text, {
         locale: file.locale,
         namespace: file.namespace,
-        keySeparator: this.config.value.keySeparator,
+        keySeparator: this.config.get(file.uri).keySeparator,
       });
-      this.projectIndexes.get(file.workspaceFolder)?.replaceFile(file.uri, entries);
+      this.storeEntries(file, entries);
       return {
         path: rel,
         locale: file.locale,
@@ -333,7 +423,7 @@ export class IndexManager {
         entries: entries.length,
       };
     } catch (err) {
-      this.projectIndexes.get(file.workspaceFolder)?.replaceFile(file.uri, []);
+      this.storeEntries(file, []);
       return {
         path: rel,
         locale: file.locale,
@@ -354,7 +444,7 @@ export class IndexManager {
    *   配置 displayLocale > 含 "zh" 的 locale > 第一个 locale
    */
   resolveDisplayLocale(resource?: vscode.Uri): string | undefined {
-    const configured = this.config.value.displayLocale.trim();
+    const configured = this.config.get(this.getScope(resource)?.root).displayLocale.trim();
     const locales = this.getIndex(resource).getLocales();
     if (configured && locales.includes(configured)) {
       return configured;
@@ -371,7 +461,7 @@ export class IndexManager {
    * 显式 sourceLocale 优先；未配置时保持原行为，跟随显示语种。
    */
   resolveSourceLocale(resource?: vscode.Uri): string | undefined {
-    const configured = this.config.value.sourceLocale.trim();
+    const configured = this.config.get(this.getScope(resource)?.root).sourceLocale.trim();
     const locales = this.getIndex(resource).getLocales();
     if (configured && locales.includes(configured)) {
       return configured;
@@ -380,8 +470,11 @@ export class IndexManager {
   }
 
   private syncIndexOptions(): void {
-    for (const index of this.projectIndexes.values()) {
-      index.setOptions({ keyPrefixes: this.config.value.keyPrefixes });
+    for (const { scope, index, keyMap } of this.states.values()) {
+      index.setOptions({
+        keyPrefixes: this.config.get(scope.root).keyPrefixes,
+        exactOnly: keyMap !== undefined,
+      });
     }
   }
 }

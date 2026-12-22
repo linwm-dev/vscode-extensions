@@ -100,13 +100,50 @@ Ctrl+Shift+F 输入「删除成功」
 
 多根工作区按各根目录隔离项目索引：气泡、悬浮译文、跳转、漏翻检查和译文反查只使用当前文件所属项目的语言资源。同名 key 不会跨项目覆盖，其他项目的 `zh-CN` 也不会让使用 `zh` 的项目误报漏翻；项目内的多个语言目录仍合并处理。按译文全局查找只搜索当前项目，普通文本查找保留 VS Code 的工作区范围。多根工作区没有活动项目文件时，需先打开目标项目的文件。
 
-项目边界目前以 VS Code 工作区根目录为准；单根目录内的 monorepo 子项目尚不自动隔离，可将需要隔离的子项目分别添加为工作区根目录。
+单根目录内的 monorepo 默认合并索引（便于共用语言包）。各应用的 key 互不相关时，用 `i18nTrace.projects` 分别索引，见下一节。
+
+## 子项目与 key 映射表
+
+设置写在项目的 `.vscode/settings.json` 中，多根工作区里各目录的设置互不影响：
+
+```jsonc
+{
+  "i18nTrace.projects": [
+    {
+      "root": "apps/web",                   // 子项目目录，相对工作区根目录；"." 表示根目录本身
+      "localeDirs": [".i18n-cache"],        // 可选，相对 root；省略时在 root 内自动检测
+      "keyMap": "src/i18n/messageKeys.ts"   // 可选，相对 root
+    },
+    { "root": "apps/admin" }                // 只隔离，不需要映射表
+  ]
+}
+```
+
+`keyMap` 用于**代码中的 key 与语言文件中的 key 不同**的项目，例如语言包由服务端统一维护、本地另起一套 key：
+
+```ts
+// 映射表：嵌套对象的路径是代码中的 key，字符串值是语言文件中的 key
+export const MESSAGE_KEYS = {
+  common: { confirm: 'button_confirm_text' },
+} as const;
+
+t('common.confirm')  确认
+```
+
+- 点击气泡跳到映射表对应行；悬浮框显示 `common.confirm → button_confirm_text` 和各语种译文
+- 按译文反查得到的是代码中的 key
+- 未登记的 key 显示 `⚠️ <key>`；已登记但没有译文的显示 `🌐 <语言文件中的 key>`；还没有译文文件时只显示语言文件中的 key
+- 有映射表的项目只按原样匹配 key，不做命名空间补全、剥前缀和末段兜底，写错的 key 能直接看出来
+- 映射表支持 JS / TS / JSON，静态解析、不执行代码；展开、函数调用、拼接等无法静态确定的项会跳过
+
+扩展不联网。译文只在服务端时，需由项目自己的脚本下载为语言文件（扁平的「语言文件 key → 译文」即可），放到 `localeDirs` 指定的目录，建议不入库。
 
 ## 配置项
 
 | 键 | 默认 | 说明 |
 |---|---|---|
 | `i18nTrace.enabled` | `true` | 总开关 |
+| `i18nTrace.projects` | `[]` | 单仓内需要单独索引的子项目，可配置 key 映射表，见「子项目与 key 映射表」 |
 | `i18nTrace.localeDirs` | `[]` | 手动指定语言文件目录 / glob；非空时完全以此为准 |
 | `i18nTrace.localeFileGlob` | 见设置 | 自动检测语言文件的 glob |
 | `i18nTrace.displayLocale` | `""` | 气泡显示语种；留空自动选（优先中文） |
@@ -146,10 +183,11 @@ Locale Parser ─────┼─→  各项目 I18nIndex  ─→  InlayHints 
                             LocaleWatcher（FileSystemWatcher → 增量更新）
 ```
 
-- 每个项目的 `I18nIndex` 维护「规范 key（含命名空间）→ 各语种译文」「别名 → 规范 key」「key 末段 → 规范 key」「归一化译文 → key」几张表，均由该项目的语言文件构建
+- 每个项目（工作区根目录，或 `i18nTrace.projects` 划出的子项目）的 `I18nIndex` 维护「规范 key（含命名空间）→ 各语种译文」「别名 → 规范 key」「key 末段 → 规范 key」「归一化译文 → key」几张表，均由该项目的语言文件构建
 - `key → 代码引用` 按需在当前活动文档即时扫描，不建全局索引；全局查找则把候选 key 交给 VS Code 自己的搜索引擎去筛
 - 新增框架 / i18n 库 / 语言文件格式 = 新增一个 `FrameworkAdapter` / `LocaleParser` 实现并在 registry 注册一次，
   核心索引、气泡、搜索逻辑不动
+- 有 key 映射表的项目由 `KeyMapSource` 把映射表与译文连接成代码中的 key，再写入 `I18nIndex`
 
 ## 开发
 

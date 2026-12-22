@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { LocaleEntry } from './types';
+import { KeyMapping, LocaleEntry } from './types';
 import { normalizeTranslation } from '../util/text';
 
 /** 内部规范 key 的命名空间分隔符（与 i18next 习惯一致）。 */
@@ -18,6 +18,11 @@ export interface KeyResolution {
 export interface I18nIndexOptions {
   /** 代码里可能出现的大小写 / 原样前缀，如 `+key`、`++key`（自定义 t 的约定） */
   keyPrefixes: readonly string[];
+  /**
+   * 只按原样匹配。项目有 key 映射表时，可用的 key 是确定的，
+   * 命名空间补全、剥前缀、末段兜底会把写错的 key 显示成别的译文。
+   */
+  exactOnly?: boolean;
 }
 
 // 这些是早期版本已兼容的常见自定义前缀；现在通过配置传入，默认值仅保证独立使用
@@ -58,6 +63,9 @@ export class I18nIndex {
   /** 已知的全部命名空间（派生） */
   private namespaceSet = new Set<string>();
 
+  /** 映射表登记的 key；即使语言文件里没有译文也算存在 */
+  private readonly registeredKeys = new Map<string, KeyMapping>();
+
   private options: I18nIndexOptions = DEFAULT_OPTIONS;
 
   /** >0 表示处于批量更新中，期间的写入只记脏不重算 */
@@ -75,6 +83,14 @@ export class I18nIndex {
   /** 更新解析选项（配置变化时调用）。 */
   setOptions(options: I18nIndexOptions): void {
     this.options = options;
+  }
+
+  /** 更新映射表登记的 key。只影响查询，随后的 replaceFile 会触发刷新。 */
+  setRegisteredKeys(mappings: readonly KeyMapping[]): void {
+    this.registeredKeys.clear();
+    for (const mapping of mappings) {
+      this.registeredKeys.set(mapping.key, mapping);
+    }
   }
 
   /** 用一批新条目替换某个文件的旧条目。 */
@@ -218,7 +234,7 @@ export class I18nIndex {
     }
 
     const direct = this.resolveWithoutPrefix(key, hintNamespace);
-    if (direct) {
+    if (direct || this.options.exactOnly) {
       return direct;
     }
 
@@ -241,8 +257,11 @@ export class I18nIndex {
 
   private resolveWithoutPrefix(key: string, hintNamespace?: string): KeyResolution | undefined {
     // 1. 原样
-    if (this.byKey.has(key)) {
+    if (this.byKey.has(key) || this.registeredKeys.has(key)) {
       return { key, via: 'exact', candidates: [key] };
+    }
+    if (this.options.exactOnly) {
+      return undefined;
     }
 
     // 2. 调用点已知命名空间
@@ -361,6 +380,11 @@ export class I18nIndex {
       return [];
     }
     return this.getLocales().filter((locale) => !perLocale.has(locale));
+  }
+
+  /** 映射表中登记的 key；没有映射表的项目恒为 undefined。 */
+  getRegisteredKey(key: string): KeyMapping | undefined {
+    return this.registeredKeys.get(key);
   }
 
   hasKey(key: string): boolean {

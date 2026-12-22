@@ -3,6 +3,7 @@
     { "path": "project-zh" },
     { "path": "project-region" },
     { "path": "project-empty" },
+    { "path": "project-monorepo" },
     { "path": ".", "name": "project-parent" }
   ],
   "settings": {

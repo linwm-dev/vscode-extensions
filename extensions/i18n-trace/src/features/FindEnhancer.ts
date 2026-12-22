@@ -50,8 +50,8 @@ export class FindEnhancer {
   private async run(scope: FindScope): Promise<void> {
     const enhanced =
       scope === 'document'
-        ? this.config.value.search.enhanceCtrlF
-        : this.config.value.search.enhanceCtrlShiftF;
+        ? this.config.window.enhanceCtrlF
+        : this.config.window.enhanceCtrlShiftF;
     // 增强关闭时（一般 when 子句已拦截，这里兜底）直接走原生
     if (!enhanced) {
       await this.nativeFallback(scope);
@@ -64,14 +64,14 @@ export class FindEnhancer {
       await this.nativeFallback(scope);
       return;
     }
-    const project = this.indexManager.getProjectFolder(editor?.document.uri);
+    const project = this.indexManager.getScope(editor?.document.uri);
     if (!project) {
       void vscode.window.showInformationMessage('I18nTrace：请先打开项目内的文件，再按该项目的译文查找。');
       await this.nativeFallback(scope);
       return;
     }
     // 输入期间即使切换编辑器，整次查找仍使用发起时的项目。
-    const resource = editor?.document.uri ?? project.uri;
+    const resource = editor?.document.uri ?? project.root;
 
     const seed = editor ? (editor.document.getText(editor.selection).split('\n')[0] ?? '') : '';
 
@@ -187,7 +187,7 @@ export class FindEnhancer {
     if (!picked || picked.label === current) {
       return false;
     }
-    await this.config.setSourceLocale(picked.label);
+    await this.config.setSourceLocale(picked.label, resource);
     return true;
   }
 
@@ -222,7 +222,7 @@ export class FindEnhancer {
       return;
     }
 
-    const max = Math.max(1, this.config.value.search.maxKeysPerSearch);
+    const max = Math.max(1, this.config.get(resource).search.maxKeysPerSearch);
     let keys = hitKeys;
     if (keys.length > max) {
       keys = keys.slice(0, max);
@@ -256,7 +256,7 @@ export class FindEnhancer {
     const docPart = scope === 'document' && document;
     const cacheKey = [
       scope,
-      this.indexManager.getProjectFolder(resource)?.uri.toString() ?? '',
+      this.indexManager.getScope(resource)?.id ?? '',
       docPart ? document.uri.toString() : '',
       docPart ? String(document.version) : '',
       this.indexManager.resolveSourceLocale(resource) ?? '',
@@ -293,7 +293,7 @@ export class FindEnhancer {
       Math.max(0, document.lineAt(Math.max(0, document.lineCount - 1)).text.length),
     );
     const calls = adapter.extractCalls(document, fullRange, {
-      functionNames: this.config.value.translationFunctions,
+      functionNames: this.config.get(document.uri).translationFunctions,
     });
 
     const seen = new Set<string>();
@@ -308,6 +308,17 @@ export class FindEnhancer {
       }
     }
     return this.cache(cacheKey, result);
+  }
+
+  private buildExcludeGlob(resource?: vscode.Uri): string {
+    return [
+      this.indexManager.buildNestedScopeExcludeGlob(resource),
+      this.config.get(resource).search.excludeLocaleFiles
+        ? this.indexManager.buildLocaleExcludeGlob(resource)
+        : '',
+    ]
+      .filter(Boolean)
+      .join(',');
   }
 
   private cache(cacheKey: string, value: string[]): string[] {
@@ -347,12 +358,9 @@ export class FindEnhancer {
       isRegex,
       triggerSearch: true,
       // 原生搜索接受绝对目录路径；只约束译文反查，普通文本查找保留工作区范围。
-      filesToInclude: isRegex ? this.indexManager.getProjectFolder(resource)?.uri.fsPath ?? '' : '',
-      // 只在按译文反查（isRegex）时排除语言文件；普通文本查找时用户可能就是想搜语言包
-      filesToExclude:
-        isRegex && this.config.value.search.excludeLocaleFiles
-          ? this.indexManager.buildLocaleExcludeGlob(resource)
-          : '',
+      filesToInclude: isRegex ? this.indexManager.getScope(resource)?.root.fsPath ?? '' : '',
+      // 只在按译文反查（isRegex）时排除子项目和语言文件；普通文本查找时用户可能就是想搜语言包
+      filesToExclude: isRegex ? this.buildExcludeGlob(resource) : '',
     });
   }
 }

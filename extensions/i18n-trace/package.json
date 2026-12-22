@@ -2,7 +2,7 @@
   "name": "i18n-trace",
   "displayName": "I18nTrace",
   "description": "在代码中常驻显示 i18n 译文，并支持按译文反查 key（增强 Ctrl+F）",
-  "version": "2.1.2",
+  "version": "2.2.0",
   "publisher": "linwm",
   "license": "MIT",
   "repository": {
@@ -74,11 +74,43 @@
       "properties": {
         "i18nTrace.enabled": {
           "type": "boolean",
+          "scope": "resource",
           "default": true,
           "description": "启用 I18nTrace（关闭后不构建索引、不显示气泡）。"
         },
+        "i18nTrace.projects": {
+          "type": "array",
+          "scope": "resource",
+          "default": [],
+          "markdownDescription": "单仓内需要单独索引的子项目：各自的 key 互不影响，未列出的目录仍合并索引。所有路径都不能超出工作区根目录。",
+          "items": {
+            "type": "object",
+            "required": [
+              "root"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "root": {
+                "type": "string",
+                "description": "子项目目录，相对工作区根目录；填 \".\" 表示直接配置根目录。"
+              },
+              "localeDirs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "语言文件目录或 glob，相对 root。省略时在 root 内自动检测。"
+              },
+              "keyMap": {
+                "type": "string",
+                "description": "key 映射表文件，相对 root。用于代码中的 key 与语言文件中的 key 不同的项目：嵌套对象的路径是代码中的 key，字符串值是语言文件中的 key。"
+              }
+            }
+          }
+        },
         "i18nTrace.localeDirs": {
           "type": "array",
+          "scope": "resource",
           "items": {
             "type": "string"
           },
@@ -87,27 +119,32 @@
         },
         "i18nTrace.localeFileGlob": {
           "type": "string",
+          "scope": "resource",
           "default": "**/{locale,locales,lang,langs,language,languages,i18n,i18n-locales,intl,translation,translations,messages}/**/*.{json,json5,yaml,yml,js,ts,mjs,cjs}",
           "description": "自动检测语言文件使用的 glob。"
         },
         "i18nTrace.displayLocale": {
           "type": "string",
+          "scope": "resource",
           "default": "",
           "description": "气泡显示的语种代码（如 zh-CN）。留空则自动选择（优先中文，其次第一个）。"
         },
         "i18nTrace.sourceLocale": {
           "type": "string",
+          "scope": "resource",
           "default": "",
           "description": "按译文反查时使用的语种代码。留空则使用当前显示语种。"
         },
         "i18nTrace.keySeparator": {
           "type": "string",
+          "scope": "resource",
           "default": ".",
           "minLength": 1,
           "description": "嵌套语言对象拍平时的 key 分隔符。i18next / vue-i18n 默认使用点号；语言文件内原本就是扁平 key 时会原样保留。"
         },
         "i18nTrace.keyPrefixes": {
           "type": "array",
+          "scope": "resource",
           "items": {
             "type": "string"
           },
@@ -121,6 +158,7 @@
         },
         "i18nTrace.translationFunctions": {
           "type": "array",
+          "scope": "resource",
           "items": {
             "type": "string"
           },
@@ -141,11 +179,13 @@
         },
         "i18nTrace.inlayHints.enabled": {
           "type": "boolean",
+          "scope": "resource",
           "default": true,
           "description": "显示译文 Inlay Hint 气泡。"
         },
         "i18nTrace.inlayHints.maxLength": {
           "type": "number",
+          "scope": "resource",
           "default": 40,
           "minimum": 4,
           "description": "气泡译文超过该长度时截断。",
@@ -153,26 +193,31 @@
         },
         "i18nTrace.inlayHints.showWhenMissing": {
           "type": "boolean",
+          "scope": "resource",
           "default": true,
           "description": "key 在语言文件中找不到时，显示 ⚠️ 提示气泡。"
         },
         "i18nTrace.inlayHints.showWhenIncomplete": {
           "type": "boolean",
+          "scope": "resource",
           "default": true,
           "description": "key 存在、但没有覆盖全部语种时，在译文气泡前标出漏翻图标（单语种项目不会触发）。"
         },
         "i18nTrace.inlayHints.missingIcon": {
           "type": "string",
+          "scope": "resource",
           "default": "⚠️",
           "description": "key 在语言文件里完全找不到时的提示图标。留空则只显示 key 本身。"
         },
         "i18nTrace.inlayHints.incompleteIcon": {
           "type": "string",
+          "scope": "resource",
           "default": "🌐",
           "description": "key 存在但缺少部分语种时的提示图标。留空则不显示图标（漏翻仍会在悬浮框里列出）。"
         },
         "i18nTrace.inlayHints.wrap": {
           "type": "string",
+          "scope": "resource",
           "enum": [
             "none",
             "「」",
@@ -214,6 +259,7 @@
         },
         "i18nTrace.search.maxKeysPerSearch": {
           "type": "number",
+          "scope": "resource",
           "default": 50,
           "description": "单次增强查找最多纳入的 key 数量，超出则截断并提示。",
           "minimum": 1,
@@ -221,6 +267,7 @@
         },
         "i18nTrace.search.excludeLocaleFiles": {
           "type": "boolean",
+          "scope": "resource",
           "default": true,
           "description": "全局按译文查找时，把语言文件本身排除在搜索结果之外，避免结果里全是 key 定义行。"
         }

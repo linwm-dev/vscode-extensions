@@ -59,39 +59,47 @@ export class JsModuleParser implements LocaleParser {
  */
 function extractDefaultObjectLiteral(source: string): string | undefined {
   const text = stripComments(source);
+  const start = findObjectLiteralStart(text);
+  return start === undefined ? undefined : sliceBalanced(text, start);
+}
 
-  const inline = matchLiteralAfter(text, [
+/**
+ * 按上面的顺序返回对象字面量 `{` 的位置。
+ * @param text 已屏蔽注释的源码
+ */
+export function findObjectLiteralStart(text: string): number | undefined {
+  const inline = findLiteralAfter(text, [
     /export\s+default\s*/g,
     /module\.exports\s*=\s*/g,
   ]);
-  if (inline) {
+  if (inline !== undefined) {
     return inline;
   }
 
   const named = /export\s+default\s+([A-Za-z_$][\w$]*)\s*;?/.exec(text);
   if (named) {
-    const declared = matchLiteralAfter(text, [
+    const declared = findLiteralAfter(text, [
       new RegExp(
         `(?:^|[\\n;])\\s*(?:export\\s+)?(?:const|let|var)\\s+${escapeRegExp(named[1])}\\s*(?::[^=]+)?=\\s*`,
         'g',
       ),
     ]);
-    if (declared) {
+    if (declared !== undefined) {
       return declared;
     }
   }
 
-  return matchLiteralAfter(text, [
+  return findLiteralAfter(text, [
     /export\s+const\s+[A-Za-z_$][\w$]*\s*(?::[^=]+)?=\s*/g,
     /(?:^|\n)\s*const\s+[A-Za-z_$][\w$]*\s*(?::[^=]+)?=\s*/g,
   ]);
 }
 
 /**
- * 依次尝试每个锚点，取第一个「紧跟其后就是 `{`」的对象字面量。
+ * 依次尝试每个锚点，取第一个「紧跟其后就是 `{`」且括号配平的对象字面量，返回 `{` 的位置。
  * 只认紧跟的花括号：用 indexOf 一路往后搜会跨过整个文件截到无关的对象。
  */
-function matchLiteralAfter(text: string, anchors: RegExp[]): string | undefined {
+function findLiteralAfter(text: string, anchors: RegExp[]): number | undefined {
   for (const re of anchors) {
     re.lastIndex = 0;
     let m: RegExpExecArray | null;
@@ -103,9 +111,8 @@ function matchLiteralAfter(text: string, anchors: RegExp[]): string | undefined 
       if (text[i] !== '{') {
         continue;
       }
-      const literal = sliceBalanced(text, i);
-      if (literal) {
-        return literal;
+      if (sliceBalanced(text, i)) {
+        return i;
       }
     }
   }

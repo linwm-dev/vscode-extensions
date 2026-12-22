@@ -1,7 +1,9 @@
+import * as path from 'path';
 import * as vscode from 'vscode';
 import { DisposableStore } from '../util/disposable';
 import { debounce } from '../util/debounce';
 import { ConfigService } from '../config/ConfigService';
+import { ProjectScanner } from '../config/ProjectScanner';
 
 export interface LocaleWatcherHandlers {
   onChange(uri: vscode.Uri): void | Promise<void>;
@@ -10,7 +12,7 @@ export interface LocaleWatcherHandlers {
 
 /**
  * 监听语言文件的增删改。
- * - 按当前配置的 glob 建 FileSystemWatcher（每个工作区目录一个）
+ * - 按各索引范围的查找规则建 FileSystemWatcher，并监听 key 映射表
  * - 变更事件按 uri 去抖（默认 200ms），避免保存时多次触发
  * - 编辑器里未保存的修改也监听（onDidChangeTextDocument）以便实时刷新
  */
@@ -22,6 +24,7 @@ export class LocaleWatcher {
 
   constructor(
     private readonly config: ConfigService,
+    private readonly scanner: ProjectScanner,
     private readonly handlers: LocaleWatcherHandlers,
     private readonly isTracked: (uri: vscode.Uri) => boolean,
     private readonly supportsExt: (uri: vscode.Uri) => boolean,
@@ -57,24 +60,30 @@ export class LocaleWatcher {
     this.watcherStore.dispose();
     this.watcherStore = new DisposableStore();
 
-    const folders = vscode.workspace.workspaceFolders ?? [];
-    const glob = this.config.value.localeFileGlob;
-
-    for (const folder of folders) {
-      const watcher = vscode.workspace.createFileSystemWatcher(
-        new vscode.RelativePattern(folder, glob),
-      );
-      this.watcherStore.add(watcher);
-      this.watcherStore.add(watcher.onDidChange((uri) => this.schedule(uri)));
-      this.watcherStore.add(
-        watcher.onDidCreate((uri) => {
-          if (this.supportsExt(uri)) {
-            this.schedule(uri);
-          }
-        }),
-      );
-      this.watcherStore.add(watcher.onDidDelete((uri) => this.handlers.onDelete(uri)));
+    for (const scope of this.config.getScopes()) {
+      for (const pattern of this.scanner.getPatterns(scope, this.config)) {
+        this.watch(scope.id, pattern);
+      }
+      if (scope.keyMap) {
+        const rel = path.relative(scope.root.fsPath, scope.keyMap.fsPath).split(path.sep).join('/');
+        this.watch(scope.id, new vscode.RelativePattern(scope.root, rel));
+      }
     }
+  }
+
+  private watch(scopeId: string, pattern: vscode.RelativePattern): void {
+    const watcher = vscode.workspace.createFileSystemWatcher(pattern);
+    // 外层范围的规则也会匹配到子项目的文件，只处理属于本范围的，否则会按错误的规则收录
+    const isOwned = (uri: vscode.Uri): boolean => this.config.getScope(uri)?.id === scopeId;
+    const onChange = (uri: vscode.Uri): void => {
+      if (isOwned(uri) && this.supportsExt(uri)) {
+        this.schedule(uri);
+      }
+    };
+    this.watcherStore.add(watcher);
+    this.watcherStore.add(watcher.onDidChange(onChange));
+    this.watcherStore.add(watcher.onDidCreate(onChange));
+    this.watcherStore.add(watcher.onDidDelete((uri) => this.handlers.onDelete(uri)));
   }
 
   /** 同一文件的连续变更合并成一次重解析。 */

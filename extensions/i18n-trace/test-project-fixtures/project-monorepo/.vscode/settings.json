@@ -1,0 +1,10 @@
+{
+  // 只写在目录级设置里：多根工作区中不按目录读取配置时不会生效
+  "i18nTrace.projects": [
+    {
+      "root": "apps/mapped",
+      "keyMap": "src/i18n/messageKeys.ts",
+      "localeDirs": [".i18n-cache"]
+    }
+  ]
+}

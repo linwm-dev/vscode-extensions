@@ -31,7 +31,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   );
   // 按 languageId 匹配；另加 glob 兜底，宿主未装 Volar 时 .vue/.svelte 也能触发
   const selector: vscode.DocumentSelector = [
-    ...config.value.languageSelector.map((language) => ({ scheme: 'file', language })),
+    ...config.window.languageSelector.map((language) => ({ scheme: 'file', language })),
     { scheme: 'file', pattern: '**/*.{vue,svelte}' },
   ];
   store.add(vscode.languages.registerInlayHintsProvider(selector, inlayProvider));
@@ -40,10 +40,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   store.add(new FindEnhancer(indexManager, config, frameworkAdapters));
   store.add(registerCommands(indexManager, config, frameworkAdapters));
 
-  // 语言文件监听：增量更新索引
+  // 语言文件与 key 映射表监听：增量更新索引
   store.add(
     new LocaleWatcher(
       config,
+      scanner,
       {
         onChange: (uri) => indexManager.updateFile(uri),
         onDelete: (uri) => indexManager.removeFile(uri),

@@ -2,14 +2,15 @@ import * as vscode from 'vscode';
 import { IndexManager } from '../core/IndexManager';
 import { ConfigService } from '../config/ConfigService';
 import { FrameworkAdapterRegistry } from '../adapters/framework/registry';
-import { LocaleEntry } from '../core/types';
+import { KeyMapping, LocaleEntry } from '../core/types';
+import { I18nIndex } from '../core/I18nIndex';
 import { truncateForHint } from '../util/text';
 import { DisposableStore } from '../util/disposable';
 
 /**
  * 在 i18n 调用旁用 Inlay Hint 常驻显示译文。不修改源码。
  * 命中 key → 显示译文（截断）；找不到 key 且开启提示 → 显示 ⚠️。
- * 点击气泡跳转到语言文件中该 key 的定义位置。
+ * 点击气泡跳转到语言文件（或 key 映射表）中该 key 的定义位置。
  */
 export class I18nTraceInlayHintsProvider implements vscode.InlayHintsProvider {
   private readonly store = new DisposableStore();
@@ -64,11 +65,12 @@ export class I18nTraceInlayHintsProvider implements vscode.InlayHintsProvider {
     document: vscode.TextDocument,
     range: vscode.Range,
   ): vscode.InlayHint[] {
-    const cfg = this.config.value;
+    const cfg = this.config.get(document.uri);
     if (!cfg.enabled || !cfg.inlayHints.enabled) {
       return [];
     }
-    if (!this.indexManager.getProjectFolder(document.uri)) {
+    const scope = this.indexManager.getScope(document.uri);
+    if (!scope) {
       return [];
     }
     const adapter = this.adapters.forDocument(document);
@@ -89,6 +91,13 @@ export class I18nTraceInlayHintsProvider implements vscode.InlayHintsProvider {
       const resolutions = index.resolveKeyPartsDetailed(call.key, call.namespace);
       const resolvedKeys = resolutions?.map((resolution) => resolution.key);
       const entries = resolvedKeys?.map((key) => index.getEntry(key, displayLocale));
+      const registered = resolvedKeys && index.getRegisteredKey(resolvedKeys[0]);
+      if (registered && !entries?.[0]) {
+        if (cfg.inlayHints.showWhenMissing) {
+          hints.push(createUntranslatedHint(call.hintPosition, registered, index, cfg.inlayHints.incompleteIcon));
+        }
+        continue;
+      }
       if (!resolutions || !resolvedKeys || !entries || entries.some((e) => !e)) {
         if (cfg.inlayHints.showWhenMissing) {
           const hint = new vscode.InlayHint(
@@ -98,7 +107,9 @@ export class I18nTraceInlayHintsProvider implements vscode.InlayHintsProvider {
           );
           hint.paddingLeft = true;
           hint.tooltip = new vscode.MarkdownString(
-            `I18nTrace：语言文件中未找到 key \`${call.key}\`。\n\n` +
+            scope.keyMap
+              ? `I18nTrace：key \`${call.key}\` 没有登记在映射表 \`${vscode.workspace.asRelativePath(scope.keyMap)}\` 中，请检查拼写或先登记。`
+              : `I18nTrace：语言文件中未找到 key \`${call.key}\`。\n\n` +
               '可运行 **I18nTrace: 显示诊断信息**，确认语言文件是否被扫描；目录结构特殊时可设置 `i18nTrace.localeDirs`。',
           );
           hints.push(hint);
@@ -149,13 +160,7 @@ export class I18nTraceInlayHintsProvider implements vscode.InlayHintsProvider {
       part.tooltip = tooltip;
       // 用 command 而不是 location：location 会让编辑器在该处「转到定义」，
       // 而语言文件里 key 的值没有 TS 定义，点了没反应。command 直接打开文件并定位到该行。
-      part.command = {
-        title: '打开语言文件',
-        command: 'vscode.open',
-        arguments: primary.range
-          ? [primary.uri, { selection: primary.range } as vscode.TextDocumentShowOptions]
-          : [primary.uri],
-      };
+      part.command = createOpenCommand(primary);
 
       const hint = new vscode.InlayHint(call.hintPosition, [part], vscode.InlayHintKind.Type);
       hint.paddingLeft = true;
@@ -172,9 +177,13 @@ export class I18nTraceInlayHintsProvider implements vscode.InlayHintsProvider {
     candidates: readonly string[],
     missingLocales: readonly string[] = [],
   ): vscode.MarkdownString {
-    const all = this.indexManager.getIndex(resource).getAllForKey(key);
+    const index = this.indexManager.getIndex(resource);
+    const all = index.getAllForKey(key);
+    const registered = index.getRegisteredKey(key);
     const md = new vscode.MarkdownString();
-    md.appendMarkdown(`\`${key}\`\n\n`);
+    md.appendMarkdown(
+      registered ? `\`${key}\` → \`${registered.sourceKey}\`\n\n` : `\`${key}\`\n\n`,
+    );
     if (all) {
       for (const [locale, entry] of [...all.entries()].sort()) {
         // 当前显示语种加实心点，其余空心点
@@ -196,6 +205,38 @@ export class I18nTraceInlayHintsProvider implements vscode.InlayHintsProvider {
     md.isTrusted = false;
     return md;
   }
+}
+
+function createOpenCommand({ uri, range }: Pick<LocaleEntry, 'uri' | 'range'>): vscode.Command {
+  return {
+    title: '打开定义位置',
+    command: 'vscode.open',
+    arguments: range ? [uri, { selection: range } as vscode.TextDocumentShowOptions] : [uri],
+  };
+}
+
+/** 映射表已登记、但语言文件没有译文：显示语言文件中的 key，与「key 写错」区分开。 */
+function createUntranslatedHint(
+  position: vscode.Position,
+  mapping: KeyMapping,
+  index: I18nIndex,
+  icon: string,
+): vscode.InlayHint {
+  // 一种语言都没有，说明还没有译文文件，不是这个 key 缺译文，不加漏翻图标
+  const hasTranslations = index.getLocales().length > 0;
+  const part = new vscode.InlayHintLabelPart(
+    hasTranslations ? `${icon} ${mapping.sourceKey}`.trim() : mapping.sourceKey,
+  );
+  part.tooltip = new vscode.MarkdownString(
+    `\`${mapping.key}\` → \`${mapping.sourceKey}\`\n\n` +
+      (hasTranslations
+        ? '已登记，但所有语言文件都没有这个 key 的译文。'
+        : '还没有可用的译文文件，请先生成或下载，并确认 `i18nTrace.projects` 中的 `localeDirs`。'),
+  );
+  part.command = createOpenCommand(mapping);
+  const hint = new vscode.InlayHint(position, [part], vscode.InlayHintKind.Type);
+  hint.paddingLeft = true;
+  return hint;
 }
 
 function escapeMd(text: string): string {
