@@ -7,7 +7,7 @@ import { isActive, serviceSettings, type Session } from './runner';
 import type { ExternalRun } from './external';
 import { isServiceCommand, type ServiceCommand } from './serviceCommands';
 
-export const servicesViewId = 'scriptLaunchpad.scripts';
+export const servicesViewId = 'scriptgo.scripts';
 
 // The display name configured in `envLabels` for the script's environment.
 export const customLabel = (service: Service, script: LaunchScript): string | undefined => {
@@ -253,11 +253,11 @@ export class ServicesView implements vscode.WebviewViewProvider {
     if (message.type !== 'action' || !('action' in message) || typeof message.action !== 'string') return;
     const { action } = message;
     if (viewActions.has(action)) {
-      void vscode.commands.executeCommand('scriptLaunchpad.' + action);
+      void vscode.commands.executeCommand('scriptgo.' + action);
     } else if (isServiceCommand(action) && 'serviceId' in message && 'scriptName' in message
       && typeof message.serviceId === 'string' && typeof message.scriptName === 'string'
       && this.commands(message.serviceId, message.scriptName).includes(action)) {
-      void vscode.commands.executeCommand('scriptLaunchpad.' + action, {
+      void vscode.commands.executeCommand('scriptgo.' + action, {
         serviceId: message.serviceId, scriptName: message.scriptName,
       });
     }

@@ -1,4 +1,4 @@
-# Script Launchpad
+# ScriptGo
 
 在 VS Code 活动栏的「项目脚本」视图中管理项目脚本。打开已信任的本地工作区后，扩展按文件夹分组，发现各应用的全部 package.json 脚本。运行脚本前请按项目自己的说明安装依赖和准备 Node.js。
 
@@ -31,17 +31,17 @@
 
 | 设置 | 用途 |
 | --- | --- |
-| `scriptLaunchpad.exclude` | 按包名或相对目录隐藏应用。用 `.` 表示根包。 |
-| `scriptLaunchpad.scripts` | 按包名或相对目录指定脚本列表。相对目录优先，空数组隐藏对应应用。 |
-| `scriptLaunchpad.envLabels` | 为环境设置显示名称，例如 `{"preview": "预览"}`。 |
-| `scriptLaunchpad.skipEnvPickWhenRemembered` | 「启动脚本」直接使用上次仍可用的脚本。「选择脚本并启动」始终可更换脚本。默认关闭。 |
-| `scriptLaunchpad.preferNetworkAddress` | 同时识别到局域网地址和本机地址时优先使用局域网 IP。默认开启，关闭后优先使用 localhost。 |
-| `scriptLaunchpad.openBrowserOnReady` | 识别到访问地址后由扩展自动打开浏览器。默认关闭。项目脚本仍可按自身配置打开浏览器。 |
+| `scriptgo.exclude` | 按包名或相对目录隐藏应用。用 `.` 表示根包。 |
+| `scriptgo.scripts` | 按包名或相对目录指定脚本列表。相对目录优先，空数组隐藏对应应用。 |
+| `scriptgo.envLabels` | 为环境设置显示名称，例如 `{"preview": "预览"}`。 |
+| `scriptgo.skipEnvPickWhenRemembered` | 「启动脚本」直接使用上次仍可用的脚本。「选择脚本并启动」始终可更换脚本。默认关闭。 |
+| `scriptgo.preferNetworkAddress` | 同时识别到局域网地址和本机地址时优先使用局域网 IP。默认开启，关闭后优先使用 localhost。 |
+| `scriptgo.openBrowserOnReady` | 识别到访问地址后由扩展自动打开浏览器。默认关闭。项目脚本仍可按自身配置打开浏览器。 |
 
-例如，某个包把启动脚本命名为 `serve`，可以设置 `"scriptLaunchpad.scripts": {"apps/site": ["serve"]}`。
+例如，某个包把启动脚本命名为 `serve`，可以设置 `"scriptgo.scripts": {"apps/site": ["serve"]}`。
 
 ## 兼容性
 
 支持 VS Code 1.85 及以上版本的本地桌面工作区。终端用于展示日志和停止脚本，Vite 等工具的交互式终端快捷键在这里不可用。正常关闭或重载窗口时会请求停止本窗口启动的脚本。编辑器被强制退出或崩溃时，可能要在系统中手动停止残留进程。
 
-在 Monorepo 根目录运行 `pnpm --filter script-launchpad package` 生成 VSIX。用「从 VSIX 安装」安装后即可打开「项目脚本」视图。
+在 Monorepo 根目录运行 `pnpm --filter scriptgo package` 生成 VSIX。用「从 VSIX 安装」安装后即可打开「项目脚本」视图。

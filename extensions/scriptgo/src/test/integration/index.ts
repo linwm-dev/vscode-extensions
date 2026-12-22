@@ -15,7 +15,7 @@ const runCommand = async (name: string) => {
   let timer: NodeJS.Timeout | undefined;
   try {
     await Promise.race([
-      vscode.commands.executeCommand('scriptLaunchpad.' + name),
+      vscode.commands.executeCommand('scriptgo.' + name),
       new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(new Error('Command timed out: ' + name)), 15_000);
       }),
@@ -49,7 +49,7 @@ const readAddress = (address: string): Promise<string | undefined> =>
 // Every timeout reports the fixture state and the open terminals, so a flaky
 // run can be told apart from a real regression.
 const diagnostics = async (): Promise<string> => {
-  const directory = process.env.SCRIPT_LAUNCHPAD_FIXTURE_DIR;
+  const directory = process.env.SCRIPTGO_FIXTURE_DIR;
   const terminals = vscode.window.terminals.map((terminal) => terminal.name);
   const state = directory ? await readService(join(directory, 'service.json')) : undefined;
   return ' (terminals: ' + terminals.join(', ') + '; service.json: ' + JSON.stringify(state) + ')';
@@ -67,11 +67,11 @@ const started = (path: string, previous?: FixtureState) => until('service starte
 });
 
 export const run = async (): Promise<void> => {
-  const directory = process.env.SCRIPT_LAUNCHPAD_FIXTURE_DIR;
+  const directory = process.env.SCRIPTGO_FIXTURE_DIR;
   ok(directory);
   const stateFile = join(directory, 'service.json');
   const checks: string[] = [];
-  const extension = vscode.extensions.getExtension('linwm.script-launchpad');
+  const extension = vscode.extensions.getExtension('linwm.scriptgo');
   ok(extension);
   await extension.activate();
   await runCommand('refresh');

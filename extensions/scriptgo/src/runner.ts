@@ -27,7 +27,7 @@ export const isActive = (session?: Session): boolean =>
   session?.phase === 'starting' || session?.phase === 'running' || session?.phase === 'stopping';
 
 export const serviceSettings = (service: Service) =>
-  vscode.workspace.getConfiguration('scriptLaunchpad', vscode.Uri.file(service.groupId));
+  vscode.workspace.getConfiguration('scriptgo', vscode.Uri.file(service.groupId));
 
 // VS Code asks before opening any site outside its trusted domains, which
 // includes every LAN address a dev server prints. The address comes from the

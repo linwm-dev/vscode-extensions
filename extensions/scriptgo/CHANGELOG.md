@@ -1,5 +1,11 @@
 # 更新日志
 
+## 0.2.3
+
+- 扩展由 Script Launchpad 更名为 ScriptGo（原名称在 Marketplace 已被占用），扩展标识改为 `linwm.scriptgo`，功能与 0.2.2 相同。
+- 命令、配置和视图标识由 `scriptLaunchpad.*` 改为 `scriptgo.*`，原有设置需要手动改名；记住的环境选择需要重新选择一次。
+- 通过 VSIX 装过旧版 `linwm.script-launchpad` 的，请先卸载旧版，避免出现两个视图。
+
 ## 0.2.2
 
 - 每次打开面板都从全部折叠开始，离开面板后展开状态不保留；筛选框内容仍然保留。

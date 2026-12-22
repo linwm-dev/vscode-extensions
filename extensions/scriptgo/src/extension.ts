@@ -8,7 +8,7 @@ import { isActive, openAddress, ServiceRunner, serviceSettings } from './runner'
 import { commandsForService, type ServiceCommand } from './serviceCommands';
 import { scriptLabel, ServicesView, servicesViewId } from './servicesView';
 
-const ID = 'scriptLaunchpad';
+const ID = 'scriptgo';
 const lastScriptKey = (id: string): string => ID + '.lastScript.' + id;
 let shutdown: (() => Promise<void>) | undefined;
 

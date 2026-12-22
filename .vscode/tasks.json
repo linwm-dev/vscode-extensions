@@ -2,10 +2,10 @@
   "version": "2.0.0",
   "tasks": [
     {
-      "label": "build:script-launchpad",
+      "label": "build:scriptgo",
       "type": "shell",
       "command": "pnpm",
-      "args": ["--filter", "script-launchpad", "build"],
+      "args": ["--filter", "scriptgo", "build"],
       "problemMatcher": []
     },
     {

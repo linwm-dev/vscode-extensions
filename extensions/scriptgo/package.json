@@ -1,14 +1,14 @@
 {
-  "name": "script-launchpad",
-  "displayName": "Script Launchpad",
+  "name": "scriptgo",
+  "displayName": "ScriptGo",
   "description": "在活动栏发现并管理当前工作区的项目脚本。",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "publisher": "linwm",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/lwm-xiaoxia/vscode-extensions.git",
-    "directory": "extensions/script-launchpad"
+    "url": "https://github.com/linwm-dev/vscode-extensions.git",
+    "directory": "extensions/scriptgo"
   },
   "engines": {
     "vscode": "^1.85.0"
@@ -28,65 +28,65 @@
     "viewsContainers": {
       "activitybar": [
         {
-          "id": "scriptLaunchpad",
+          "id": "scriptgo",
           "title": "项目脚本",
           "icon": "resources/services.svg"
         }
       ]
     },
     "views": {
-      "scriptLaunchpad": [
-        { "id": "scriptLaunchpad.scripts", "name": "脚本", "type": "webview" }
+      "scriptgo": [
+        { "id": "scriptgo.scripts", "name": "脚本", "type": "webview" }
       ]
     },
     "commands": [
-      { "command": "scriptLaunchpad.start", "title": "启动脚本", "category": "项目脚本", "icon": "$(play)" },
-      { "command": "scriptLaunchpad.pickScript", "title": "选择脚本并启动", "category": "项目脚本" },
-      { "command": "scriptLaunchpad.stop", "title": "停止脚本", "category": "项目脚本", "icon": "$(debug-stop)" },
-      { "command": "scriptLaunchpad.restart", "title": "重启脚本", "category": "项目脚本", "icon": "$(refresh)" },
-      { "command": "scriptLaunchpad.open", "title": "打开访问地址", "category": "项目脚本", "icon": "$(link-external)" },
-      { "command": "scriptLaunchpad.copy", "title": "复制访问地址", "category": "项目脚本" },
-      { "command": "scriptLaunchpad.showTerminal", "title": "查看脚本终端", "category": "项目脚本", "icon": "$(terminal)" },
-      { "command": "scriptLaunchpad.refresh", "title": "刷新脚本列表", "category": "项目脚本", "icon": "$(refresh)" },
-      { "command": "scriptLaunchpad.stopAll", "title": "停止全部脚本", "category": "项目脚本", "icon": "$(debug-stop)" }
+      { "command": "scriptgo.start", "title": "启动脚本", "category": "项目脚本", "icon": "$(play)" },
+      { "command": "scriptgo.pickScript", "title": "选择脚本并启动", "category": "项目脚本" },
+      { "command": "scriptgo.stop", "title": "停止脚本", "category": "项目脚本", "icon": "$(debug-stop)" },
+      { "command": "scriptgo.restart", "title": "重启脚本", "category": "项目脚本", "icon": "$(refresh)" },
+      { "command": "scriptgo.open", "title": "打开访问地址", "category": "项目脚本", "icon": "$(link-external)" },
+      { "command": "scriptgo.copy", "title": "复制访问地址", "category": "项目脚本" },
+      { "command": "scriptgo.showTerminal", "title": "查看脚本终端", "category": "项目脚本", "icon": "$(terminal)" },
+      { "command": "scriptgo.refresh", "title": "刷新脚本列表", "category": "项目脚本", "icon": "$(refresh)" },
+      { "command": "scriptgo.stopAll", "title": "停止全部脚本", "category": "项目脚本", "icon": "$(debug-stop)" }
     ],
     "configuration": {
       "title": "项目脚本",
       "properties": {
-        "scriptLaunchpad.exclude": {
+        "scriptgo.exclude": {
           "type": "array",
           "items": { "type": "string" },
           "default": [],
           "scope": "resource",
           "description": "隐藏指定包。可填包名或相对工作区文件夹的目录，根包用 . 表示。"
         },
-        "scriptLaunchpad.scripts": {
+        "scriptgo.scripts": {
           "type": "object",
           "additionalProperties": { "type": "array", "items": { "type": "string" } },
           "default": {},
           "scope": "resource",
           "description": "按包名或相对目录指定可启动的 package.json 脚本。未指定的包自动发现全部脚本。"
         },
-        "scriptLaunchpad.envLabels": {
+        "scriptgo.envLabels": {
           "type": "object",
           "additionalProperties": { "type": "string" },
           "default": {},
           "scope": "resource",
           "description": "为环境名设置显示名称。"
         },
-        "scriptLaunchpad.skipEnvPickWhenRemembered": {
+        "scriptgo.skipEnvPickWhenRemembered": {
           "type": "boolean",
           "default": false,
           "scope": "resource",
           "description": "常规启动时直接使用仍然可用的上次环境。「选择环境并启动」始终可更换环境。"
         },
-        "scriptLaunchpad.preferNetworkAddress": {
+        "scriptgo.preferNetworkAddress": {
           "type": "boolean",
           "default": true,
           "scope": "resource",
           "description": "脚本同时输出本机地址和局域网地址（如 Vite 的 Network:）时，优先使用局域网 IP 地址。关闭后优先使用 localhost。"
         },
-        "scriptLaunchpad.openBrowserOnReady": {
+        "scriptgo.openBrowserOnReady": {
           "type": "boolean",
           "default": false,
           "scope": "resource",

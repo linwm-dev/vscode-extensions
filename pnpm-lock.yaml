@@ -234,7 +234,7 @@ importers:
         specifier: 10.8.2
         version: 10.8.2
 
-  extensions/script-launchpad:
+  extensions/scriptgo:
     devDependencies:
       '@types/node':
         specifier: 'catalog:'

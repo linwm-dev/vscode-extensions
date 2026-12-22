@@ -35,15 +35,15 @@
       "preLaunchTask": "watch:symbolgo"
     },
     {
-      "name": "运行 Script Launchpad",
+      "name": "运行 ScriptGo",
       "type": "extensionHost",
       "request": "launch",
       "args": [
-        "--extensionDevelopmentPath=${workspaceFolder}/extensions/script-launchpad",
-        "${workspaceFolder}/extensions/script-launchpad/fixtures/demo"
+        "--extensionDevelopmentPath=${workspaceFolder}/extensions/scriptgo",
+        "${workspaceFolder}/extensions/scriptgo/fixtures/demo"
       ],
-      "outFiles": ["${workspaceFolder}/extensions/script-launchpad/dist/**/*.js"],
-      "preLaunchTask": "build:script-launchpad"
+      "outFiles": ["${workspaceFolder}/extensions/scriptgo/dist/**/*.js"],
+      "preLaunchTask": "build:scriptgo"
     }
   ]
 }
