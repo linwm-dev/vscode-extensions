@@ -1,0 +1,29 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns: ['*']
+
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: build
+    groups:
+      dependencies:
+        patterns: ['*']
+        update-types: [minor, patch]
+    ignore:
+      # 这两个类型包对应支持下限（VS Code 1.85 与其 Node.js 18），随 engines.vscode 手动升级。
+      - dependency-name: '@types/vscode'
+      - dependency-name: '@types/node'
+      # 测试运行器需要兼容 VS Code 1.85。
+      - dependency-name: mocha
+        update-types: [version-update:semver-major]

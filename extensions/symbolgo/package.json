@@ -11,6 +11,10 @@
     "url": "https://github.com/linwm-dev/vscode-extensions.git",
     "directory": "extensions/symbolgo"
   },
+  "homepage": "https://github.com/linwm-dev/vscode-extensions/tree/main/extensions/symbolgo#readme",
+  "bugs": {
+    "url": "https://github.com/linwm-dev/vscode-extensions/issues"
+  },
   "engines": {
     "vscode": "^1.85.0"
   },
@@ -165,19 +169,17 @@
   "scripts": {
     "build": "node ../../scripts/build-extension.mjs",
     "watch": "node ../../scripts/build-extension.mjs --watch",
-    "lint": "eslint src",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
-    "compile-tests": "tsc -p tsconfig.test.json",
-    "test": "pnpm run test:unit",
+    "lint": "eslint . --max-warnings 0",
+    "typecheck": "tsc --noEmit",
+    "compile-tests": "tsc",
     "test:unit": "pnpm run compile-tests && node --test \"out/test/*.test.js\"",
     "test:integration": "pnpm run compile-tests && pnpm run build && node scripts/run-integration.mjs",
     "vscode:prepublish": "pnpm run build",
-    "package": "vsce package --no-dependencies"
+    "package": "node ../../scripts/package-extension.mjs"
   },
   "devDependencies": {
     "@types/node": "catalog:",
-    "@types/vscode": "1.85.0",
-    "@vscode/test-electron": "catalog:"
+    "@types/vscode": "1.85.0"
   },
   "files": [
     "dist/extension.js",

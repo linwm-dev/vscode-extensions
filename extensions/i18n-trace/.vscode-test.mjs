@@ -1,27 +1,25 @@
 import { defineConfig } from '@vscode/test-cli';
-import process from 'node:process';
+import { resolveVSCode } from '../../scripts/lib/extension-host.mjs';
 
-const version = process.env.VSCODE_TEST_VERSION ?? '1.85.0';
+const useInstallation = { fromPath: await resolveVSCode(import.meta.dirname) };
+const launchArgs = ['--disable-gpu', '--disable-telemetry'];
+const mocha = { ui: 'bdd', timeout: 20000 };
 
 export default defineConfig([
   {
     label: 'single-project',
-    version,
     files: 'out/test/**/*.test.js',
     workspaceFolder: './test-fixtures',
-    mocha: {
-      ui: 'bdd',
-      timeout: 20000,
-    },
+    useInstallation,
+    launchArgs,
+    mocha,
   },
   {
     label: 'multi-project',
-    version,
     files: 'out/test-project/**/*.test.js',
     workspaceFolder: './test-project-fixtures/projects.code-workspace',
-    mocha: {
-      ui: 'bdd',
-      timeout: 20000,
-    },
+    useInstallation,
+    launchArgs,
+    mocha,
   },
 ]);

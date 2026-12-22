@@ -43,7 +43,7 @@
         "${workspaceFolder}/extensions/scriptgo/fixtures/demo"
       ],
       "outFiles": ["${workspaceFolder}/extensions/scriptgo/dist/**/*.js"],
-      "preLaunchTask": "build:scriptgo"
+      "preLaunchTask": "watch:scriptgo"
     }
   ]
 }

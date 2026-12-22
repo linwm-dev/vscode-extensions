@@ -1,0 +1,14 @@
+{
+  "typescript.tsdk": "node_modules/typescript/lib",
+  "[javascript][json][jsonc][yaml]": {
+    "editor.defaultFormatter": "esbenp.prettier-vscode",
+    "editor.formatOnSave": true
+  },
+  "files.eol": "\n",
+  "search.exclude": {
+    "**/dist": true,
+    "**/out": true,
+    "**/.vscode-test": true,
+    "pnpm-lock.yaml": true
+  }
+}

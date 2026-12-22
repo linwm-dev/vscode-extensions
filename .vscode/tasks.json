@@ -2,13 +2,6 @@
   "version": "2.0.0",
   "tasks": [
     {
-      "label": "build:scriptgo",
-      "type": "shell",
-      "command": "pnpm",
-      "args": ["--filter", "scriptgo", "build"],
-      "problemMatcher": []
-    },
-    {
       "label": "watch:i18n-trace",
       "type": "shell",
       "command": "pnpm",
@@ -36,7 +29,9 @@
           "endsPattern": "^\\[watch\\] build finished"
         }
       },
-      "presentation": { "reveal": "silent" }
+      "presentation": {
+        "reveal": "silent"
+      }
     },
     {
       "label": "watch:symbolgo",
@@ -66,7 +61,41 @@
           "endsPattern": "^\\[watch\\] build finished"
         }
       },
-      "presentation": { "reveal": "silent" }
+      "presentation": {
+        "reveal": "silent"
+      }
+    },
+    {
+      "label": "watch:scriptgo",
+      "type": "shell",
+      "command": "pnpm",
+      "args": ["--filter", "scriptgo", "watch"],
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "esbuild-scriptgo",
+        "fileLocation": ["relative", "${workspaceFolder}/extensions/scriptgo"],
+        "pattern": [
+          {
+            "regexp": "^\\s*(?:\\S+\\s+)?\\[(ERROR|WARNING)\\]\\s+(.+)$",
+            "severity": 1,
+            "message": 2
+          },
+          {
+            "regexp": "^\\s*(.+):(\\d+):(\\d+):\\s*$",
+            "file": 1,
+            "line": 2,
+            "column": 3
+          }
+        ],
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "^\\[watch\\] build started",
+          "endsPattern": "^\\[watch\\] build finished"
+        }
+      },
+      "presentation": {
+        "reveal": "silent"
+      }
     }
   ]
 }

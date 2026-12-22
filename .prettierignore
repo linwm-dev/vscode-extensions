@@ -1,0 +1,15 @@
+# 只格式化工程配置和脚本。业务源码、页面资源、测试样例和文档保持原样。
+extensions/*/src/
+extensions/scriptgo/resources/
+**/fixtures/
+**/test-fixtures/
+**/test-project-fixtures/
+*.md
+
+# 生成内容
+pnpm-lock.yaml
+dist/
+out/
+artifacts/
+.vscode-test/
+.github/modernize/
