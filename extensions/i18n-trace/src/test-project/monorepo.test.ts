@@ -86,7 +86,8 @@ describe('单仓子项目与 key 映射表（设置写在 .vscode/settings.json�
   });
 
   it('按映射表显示译文，并区分漏翻、没有译文和未登记', async () => {
-    const [confirm, onlyChinese, untranslated, typo, sourceKey] = await getHints(MAPPED);
+    const [confirm, onlyChinese, untranslated, typo, sourceKey, commentOnly] =
+      await getHints(MAPPED);
     assert.strictEqual(confirm.label, '确认');
     assert.ok(confirm.tooltip.includes('`common.confirm` → `button_confirm_text`'));
     assert.ok(confirm.tooltip.includes('Confirm'));
@@ -108,6 +109,13 @@ describe('单仓子项目与 key 映射表（设置写在 .vscode/settings.json�
     assert.strictEqual(typo.label, '⚠️ comon.confirm');
     assert.ok(typo.tooltip.includes('没有登记在映射表'));
     assert.strictEqual(sourceKey.label, '⚠️ button_confirm_text', '代码中不能直接使用语言文件的 key');
+
+    // 有备注时显示备注，但仍标出缺译文
+    assert.strictEqual(commentOnly.label, '🌐 💬 等待翻译');
+    assert.ok(commentOnly.tooltip.includes('`common.commentOnly` → `waiting_for_translation`'));
+    assert.ok(commentOnly.tooltip.includes('来自映射表中的备注'));
+    assert.ok(commentOnly.tooltip.includes('已登记'));
+    assert.strictEqual(commentOnly.line, 9);
   });
 
   it('子项目与同仓其它应用互不影响，反查得到代码中的 key', async () => {
@@ -141,16 +149,45 @@ describe('单仓子项目与 key 映射表（设置写在 .vscode/settings.json�
     assert.strictEqual(await getFirst(), '确认');
   });
 
-  it('译文文件删除后显示语言文件的 key，恢复后重新显示译文', async () => {
+  it('译文文件删除后显示备注或语言文件的 key，恢复后重新显示译文', async () => {
     const locales = ['zh-CN', 'en'].map((l) => fixture(`apps/mapped/.i18n-cache/${l}.json`));
     locales.forEach((uri) => manager.removeFile(uri));
-    const [confirm] = await getHints(MAPPED);
-    assert.strictEqual(confirm.label, 'button_confirm_text');
+    const [confirm, onlyChinese] = await getHints(MAPPED);
+    assert.strictEqual(confirm.label, '💬 确认');
     assert.ok(confirm.tooltip.includes('还没有可用的译文文件'));
+    assert.strictEqual(onlyChinese.label, 'only_chinese');
+    assert.deepStrictEqual(
+      manager.getIndex(fixture(MAPPED)).findKeysByTranslation('确认'),
+      ['common.confirm'],
+    );
     for (const uri of locales) {
       await manager.updateFile(uri);
     }
     assert.strictEqual((await getHints(MAPPED))[0].label, '确认');
+  });
+
+  it('关闭备注、更换图标、关闭缺失提示后立即生效', async () => {
+    const uri = fixture(MAPPED);
+    const getCommentOnly = async (): Promise<string | undefined> =>
+      (await getHints(MAPPED)).find((h) => h.target && h.line === 9)?.label;
+    const update = (key: string, value: unknown): Thenable<void> =>
+      vscode.workspace
+        .getConfiguration('i18nTrace', uri)
+        .update(key, value, vscode.ConfigurationTarget.Workspace);
+    try {
+      await update('inlayHints.commentIcon', '');
+      assert.strictEqual(await getCommentOnly(), '🌐 等待翻译');
+      await update('inlayHints.showWhenMissing', false);
+      assert.strictEqual(await getCommentOnly(), '等待翻译', '备注不是缺失提示，仍然显示');
+      await update('keyMapComments', false);
+      assert.strictEqual(await getCommentOnly(), undefined);
+      await update('inlayHints.showWhenMissing', undefined);
+      assert.strictEqual(await getCommentOnly(), '🌐 waiting_for_translation');
+    } finally {
+      for (const key of ['inlayHints.commentIcon', 'inlayHints.showWhenMissing', 'keyMapComments']) {
+        await update(key, undefined);
+      }
+    }
   });
 
   it('保存 i18n 目录中的普通代码文件不会被当成语言文件', async () => {

@@ -1,15 +1,18 @@
 import * as vscode from 'vscode';
 import { IndexManager } from '../core/IndexManager';
-import { ConfigService } from '../config/ConfigService';
+import { ConfigService, I18nTraceConfig } from '../config/ConfigService';
 import { FrameworkAdapterRegistry } from '../adapters/framework/registry';
 import { KeyMapping, LocaleEntry } from '../core/types';
 import { I18nIndex } from '../core/I18nIndex';
 import { truncateForHint } from '../util/text';
 import { DisposableStore } from '../util/disposable';
 
+type InlayHintsConfig = I18nTraceConfig['inlayHints'];
+
 /**
  * 在 i18n 调用旁用 Inlay Hint 常驻显示译文。不修改源码。
  * 命中 key → 显示译文（截断）；找不到 key 且开启提示 → 显示 ⚠️。
+ * 有 key 映射表的项目，没有译文时用映射表中的备注代替。
  * 点击气泡跳转到语言文件（或 key 映射表）中该 key 的定义位置。
  */
 export class I18nTraceInlayHintsProvider implements vscode.InlayHintsProvider {
@@ -93,8 +96,9 @@ export class I18nTraceInlayHintsProvider implements vscode.InlayHintsProvider {
       const entries = resolvedKeys?.map((key) => index.getEntry(key, displayLocale));
       const registered = resolvedKeys && index.getRegisteredKey(resolvedKeys[0]);
       if (registered && !entries?.[0]) {
-        if (cfg.inlayHints.showWhenMissing) {
-          hints.push(createUntranslatedHint(call.hintPosition, registered, index, cfg.inlayHints.incompleteIcon));
+        const hint = createUntranslatedHint(call.hintPosition, registered, index, cfg.inlayHints);
+        if (hint) {
+          hints.push(hint);
         }
         continue;
       }
@@ -146,16 +150,12 @@ export class I18nTraceInlayHintsProvider implements vscode.InlayHintsProvider {
       // 命中的不是目标显示语种（回落到了其它 locale）时，前面标出实际语种
       const localeTag =
         displayLocale && primary.locale !== displayLocale ? `${primary.locale}: ` : '';
-      const [open, close] =
-        cfg.inlayHints.wrap && cfg.inlayHints.wrap.length === 2
-          ? [cfg.inlayHints.wrap[0], cfg.inlayHints.wrap[1]]
-          : ['', ''];
       // 漏翻标记放在最前面，和 localeTag 并存时形如「🌐 en: Save」
       const incompleteTag = incomplete && cfg.inlayHints.incompleteIcon
         ? `${cfg.inlayHints.incompleteIcon} `
         : '';
       const part = new vscode.InlayHintLabelPart(
-        `${incompleteTag}${localeTag}${open}${truncateForHint(composedValue, cfg.inlayHints.maxLength)}${close}`,
+        `${incompleteTag}${localeTag}${formatText(composedValue, cfg.inlayHints)}`,
       );
       part.tooltip = tooltip;
       // 用 command 而不是 location：location 会让编辑器在该处「转到定义」，
@@ -215,20 +215,42 @@ function createOpenCommand({ uri, range }: Pick<LocaleEntry, 'uri' | 'range'>): 
   };
 }
 
-/** 映射表已登记、但语言文件没有译文：显示语言文件中的 key，与「key 写错」区分开。 */
+/** 译文或备注在气泡中的写法：截断后加上配置的包裹符。 */
+function formatText(text: string, { maxLength, wrap }: InlayHintsConfig): string {
+  const [open, close] = wrap?.length === 2 ? [wrap[0], wrap[1]] : ['', ''];
+  return `${open}${truncateForHint(text, maxLength)}${close}`;
+}
+
+/**
+ * 映射表已登记、但语言文件没有译文：有备注时显示备注，否则显示语言文件中的 key，
+ * 与「key 写错」区分开。
+ *
+ * @returns 关闭了缺失提示且没有备注可显示时返回 undefined
+ */
 function createUntranslatedHint(
   position: vscode.Position,
   mapping: KeyMapping,
   index: I18nIndex,
-  icon: string,
-): vscode.InlayHint {
+  cfg: InlayHintsConfig,
+): vscode.InlayHint | undefined {
+  const comment = index.getFallbackComment(mapping.key);
+  if (!comment && !cfg.showWhenMissing) {
+    return undefined;
+  }
   // 一种语言都没有，说明还没有译文文件，不是这个 key 缺译文，不加漏翻图标
   const hasTranslations = index.getLocales().length > 0;
   const part = new vscode.InlayHintLabelPart(
-    hasTranslations ? `${icon} ${mapping.sourceKey}`.trim() : mapping.sourceKey,
+    [
+      hasTranslations && cfg.showWhenMissing ? cfg.incompleteIcon : '',
+      comment ? cfg.commentIcon : '',
+      comment ? formatText(comment, cfg) : mapping.sourceKey,
+    ]
+      .filter(Boolean)
+      .join(' '),
   );
   part.tooltip = new vscode.MarkdownString(
     `\`${mapping.key}\` → \`${mapping.sourceKey}\`\n\n` +
+      (comment ? `${escapeMd(comment)}\n\n以上来自映射表中的备注，可能与实际译文不同。\n\n` : '') +
       (hasTranslations
         ? '已登记，但所有语言文件都没有这个 key 的译文。'
         : '还没有可用的译文文件，请先生成或下载，并确认 `i18nTrace.projects` 中的 `localeDirs`。'),

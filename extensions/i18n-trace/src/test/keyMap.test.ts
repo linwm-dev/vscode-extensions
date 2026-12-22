@@ -57,12 +57,79 @@ describe('key 映射表解析', () => {
     });
   });
 
+  it('只读取独占一行的项在行尾的备注', () => {
+    const source = [
+      'export const KEYS = {',
+      '  // 分组说明',
+      "  comma: 'a', // 有逗号  ",
+      "  typed: 'b' as const, //无空格",
+      '  wrapped:',
+      "    'c', // 折行 // 含双斜杠",
+      "  url: 'https://x', // 值里有 //",
+      "  none: 'd',",
+      "  empty: 'e', //",
+      "  block: 'f', /* 块注释 */",
+      "  left: 'g', right: 'h', // 分不清属于谁",
+      "  group: { inner: 'i' }, // 说的是分组",
+      "  last: 'j' // 没有逗号",
+      '};',
+    ];
+    for (const eol of ['\n', '\r\n']) {
+      const mappings = parseKeyMap(TS, source.join(eol), '.')!;
+      assert.strictEqual(mappings.length, 11);
+      assert.deepStrictEqual(
+        Object.fromEntries(mappings.filter((m) => m.comment).map((m) => [m.key, m.comment])),
+        {
+          comma: '有逗号',
+          typed: '无空格',
+          wrapped: '折行 // 含双斜杠',
+          url: '值里有 //',
+          last: '没有逗号',
+        },
+      );
+    }
+  });
+
   it('支持 JSON 与自定义分隔符；括号未配平或没有对象时返回 undefined', () => {
     const json = vscode.Uri.file('/x/keys.json');
     assert.deepStrictEqual(toPairs(parseKeyMap(json, '{ "a": { "b": "c" } }', '/')), { 'a/b': 'c' });
     assert.strictEqual(parseKeyMap(TS, "export const K = { a: { b: 'c' }", '.'), undefined);
     assert.strictEqual(parseKeyMap(TS, 'export const K = 1;', '.'), undefined);
     assert.deepStrictEqual(parseKeyMap(TS, 'export const K = {};', '.'), []);
+  });
+});
+
+describe('I18nIndex 备注兜底', () => {
+  const range = new vscode.Range(0, 0, 0, 0);
+  const createIndex = (commentFallback: boolean): I18nIndex => {
+    const index = new I18nIndex();
+    index.setOptions({ keyPrefixes: [], exactOnly: true, commentFallback });
+    index.setRegisteredKeys([
+      { key: 'a.done', sourceKey: 'done', uri: TS, range, comment: '旧备注：完成' },
+      { key: 'a.todo', sourceKey: 'todo', uri: TS, range, comment: '未完成' },
+      { key: 'a.plain', sourceKey: 'plain', uri: TS, range },
+    ]);
+    return index;
+  };
+
+  it('只在没有任何译文时使用备注，反查同样如此且不受语种限制', () => {
+    const index = createIndex(true);
+    assert.deepStrictEqual(index.findKeysByTranslation('完成'), ['a.done', 'a.todo']);
+    assert.strictEqual(index.hasFallbackComments(), true);
+
+    index.replaceFile(TS, [{ key: 'a.done', locale: 'zh-CN', value: '已处理', uri: TS }]);
+    assert.strictEqual(index.getFallbackComment('a.done'), undefined);
+    assert.strictEqual(index.getFallbackComment('a.todo'), '未完成');
+    assert.strictEqual(index.getFallbackComment('a.plain'), undefined);
+    assert.deepStrictEqual(index.findKeysByTranslation('完成', 'zh-CN'), ['a.todo']);
+    assert.deepStrictEqual(index.getLocales(), ['zh-CN'], '备注不算一个语种');
+  });
+
+  it('关闭后完全不使用备注', () => {
+    const index = createIndex(false);
+    assert.strictEqual(index.getFallbackComment('a.todo'), undefined);
+    assert.strictEqual(index.hasFallbackComments(), false);
+    assert.deepStrictEqual(index.findKeysByTranslation('完成'), []);
   });
 });
 

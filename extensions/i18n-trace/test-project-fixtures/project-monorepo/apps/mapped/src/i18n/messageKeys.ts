@@ -7,5 +7,6 @@ export const MESSAGE_KEYS = {
     confirm: 'button_confirm_text', // 确认
     onlyChinese: 'only_chinese',
     untranslated: 'not_in_any_locale',
+    commentOnly: 'waiting_for_translation', // 等待翻译
   },
 } as const satisfies Record<string, Record<string, string>>;

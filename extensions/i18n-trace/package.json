@@ -2,7 +2,7 @@
   "name": "i18n-trace",
   "displayName": "I18nTrace",
   "description": "在代码中常驻显示 i18n 译文，并支持按译文反查 key（增强 Ctrl+F）",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "publisher": "linwm",
   "license": "MIT",
   "repository": {
@@ -108,6 +108,12 @@
               }
             }
           }
+        },
+        "i18nTrace.keyMapComments": {
+          "type": "boolean",
+          "scope": "resource",
+          "default": true,
+          "markdownDescription": "key 没有任何译文时，用 key 映射表（`#i18nTrace.projects#` 中的 `keyMap`）里该项行尾的 `//` 备注代替译文，用于显示气泡和按译文反查。没有映射表的项目不受影响。"
         },
         "i18nTrace.localeDirs": {
           "type": "array",
@@ -215,6 +221,12 @@
           "scope": "resource",
           "default": "🌐",
           "description": "key 存在但缺少部分语种时的提示图标。留空则不显示图标（漏翻仍会在悬浮框里列出）。"
+        },
+        "i18nTrace.inlayHints.commentIcon": {
+          "type": "string",
+          "scope": "resource",
+          "default": "💬",
+          "description": "用 key 映射表的备注代替译文时的提示图标，用于和真实译文区分。留空则不显示图标。"
         },
         "i18nTrace.inlayHints.wrap": {
           "type": "string",

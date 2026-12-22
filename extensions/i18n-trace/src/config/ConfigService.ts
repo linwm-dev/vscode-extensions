@@ -7,6 +7,8 @@ export interface I18nTraceConfig {
   enabled: boolean;
   /** 子项目：单仓内各应用的 key 互不相关时分别索引 */
   projects: ProjectConfig[];
+  /** 没有译文时，用 key 映射表中的行尾备注代替 */
+  keyMapComments: boolean;
   localeDirs: string[];
   localeFileGlob: string;
   displayLocale: string;
@@ -26,6 +28,8 @@ export interface I18nTraceConfig {
     missingIcon: string;
     /** key 存在但缺部分语种时的提示图标 */
     incompleteIcon: string;
+    /** 用映射表备注代替译文时的提示图标 */
+    commentIcon: string;
     /** 译文两侧的包裹符，如 "「」"；"none" 表示不包裹 */
     wrap: string;
   };
@@ -203,6 +207,7 @@ function read(resource?: vscode.Uri): I18nTraceConfig {
   const c = vscode.workspace.getConfiguration(SECTION, resource);
   return {
     projects: normalizeProjects(c.get('projects')),
+    keyMapComments: c.get('keyMapComments', true),
     enabled: c.get('enabled', true),
     localeDirs: c.get('localeDirs', []),
     localeFileGlob: c.get(
@@ -233,6 +238,7 @@ function read(resource?: vscode.Uri): I18nTraceConfig {
       showWhenIncomplete: c.get('inlayHints.showWhenIncomplete', true),
       missingIcon: c.get('inlayHints.missingIcon', '⚠️'),
       incompleteIcon: c.get('inlayHints.incompleteIcon', '🌐'),
+      commentIcon: c.get('inlayHints.commentIcon', '💬'),
       wrap: c.get('inlayHints.wrap', 'none'),
     },
     search: {

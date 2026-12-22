@@ -37,9 +37,37 @@ export function parseKeyMap(
       sourceKey,
       uri,
       range: new vscode.Range(toPosition(from), toPosition(to)),
+      comment: readTrailingComment(source, text, from, to),
     });
   });
   return end === undefined ? undefined : mappings;
+}
+
+/**
+ * 读取一项行尾的 `//` 备注。
+ *
+ * 只有这一项独占一行（长 key 可以折行）时，才能确定备注说的是它；
+ * 同一行还有其它项或括号时无法判断归属，不读取。
+ *
+ * @param text 屏蔽注释后的 source，两者偏移量一致
+ */
+function readTrailingComment(
+  source: string,
+  text: string,
+  from: number,
+  to: number,
+): string | undefined {
+  const lineStart = text.lastIndexOf('\n', from - 1) + 1;
+  const newline = text.indexOf('\n', to);
+  const lineEnd = newline === -1 ? text.length : newline;
+  // 值后面只允许类型断言和逗号
+  const code = /^\s*(?:(?:as|satisfies)\s[^,{}]*)?,?/.exec(text.slice(to, lineEnd))?.[0] ?? '';
+  if (text.slice(lineStart, from).trim() || text.slice(to + code.length, lineEnd).trim()) {
+    return undefined;
+  }
+  // 没有逗号时 code 会把被屏蔽的备注当成空白一并匹配，因此从最后一个代码字符之后开始找
+  const rest = source.slice(to + code.trimEnd().length, lineEnd);
+  return /^\s*\/\/+\s*(.*?)\s*$/.exec(rest)?.[1] || undefined;
 }
 
 type OnMapping = (keyPath: string[], sourceKey: string, from: number, to: number) => void;

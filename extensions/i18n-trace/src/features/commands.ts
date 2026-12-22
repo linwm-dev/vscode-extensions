@@ -99,16 +99,16 @@ export function registerCommands(
               logger.append(`  ✗ ${call.key} — 无法解析到任何 key`);
               continue;
             }
+            const index = indexManager.getIndex(editor.document.uri);
             const shown = parts.map((k) => {
+              const comment = index.getFallbackComment(k);
               const hit = indexManager.lookupKey(k, editor.document.uri);
               const arrow = k === call.key ? '' : ` → ${k}`;
               return hit.locales.length > 0
                 ? `${k}${arrow} [${hit.locales.join(',')}]${hit.sample ? `「${hit.sample}」` : ''}`
                 : `${k}${arrow} ✗${
-                    indexManager.getIndex(editor.document.uri).getRegisteredKey(k)
-                      ? '已登记，语言文件没有译文'
-                      : '不存在'
-                  }`;
+                    index.getRegisteredKey(k) ? '已登记，语言文件没有译文' : '不存在'
+                  }${comment ? `，备注「${comment}」` : ''}`;
             });
             logger.append(`  ✓ ${call.key} — ${shown.join(' + ')}`);
           }

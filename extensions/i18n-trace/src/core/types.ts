@@ -35,6 +35,8 @@ export interface KeyMapping {
   uri: vscode.Uri;
   /** 该项在映射表中的位置，作为跳转目标 */
   range: vscode.Range;
+  /** 该项行尾的 `//` 备注，没有译文时代替译文显示 */
+  comment?: string;
 }
 
 /** 解析器拿到的上下文（由 ProjectScanner 推断后传入）。 */

@@ -124,7 +124,9 @@ Ctrl+Shift+F 输入「删除成功」
 ```ts
 // 映射表：嵌套对象的路径是代码中的 key，字符串值是语言文件中的 key
 export const MESSAGE_KEYS = {
-  common: { confirm: 'button_confirm_text' },
+  common: {
+    confirm: 'button_confirm_text', // 确认
+  },
 } as const;
 
 t('common.confirm')  确认
@@ -132,7 +134,16 @@ t('common.confirm')  确认
 
 - 点击气泡跳到映射表对应行；悬浮框显示 `common.confirm → button_confirm_text` 和各语种译文
 - 按译文反查得到的是代码中的 key
-- 未登记的 key 显示 `⚠️ <key>`；已登记但没有译文的显示 `🌐 <语言文件中的 key>`；还没有译文文件时只显示语言文件中的 key
+- 未登记的 key 显示 `⚠️ <key>`，已登记但没有译文的在前面加 `🌐`
+- 没有译文时用映射表中的**行尾备注**代替，按备注也能反查，还没下载译文就能看到文案：
+
+  | 状态 | 有备注 | 没有备注 |
+  |---|---|---|
+  | 有译文 | `确认`（始终以译文为准） | `确认` |
+  | 有译文文件，但缺这个 key | `🌐 💬 确认` | `🌐 button_confirm_text` |
+  | 还没有译文文件 | `💬 确认` | `button_confirm_text` |
+
+  只读取独占一行的项后面的 `//` 备注，上一行的注释不读取，可以用来写说明。备注由人工维护，可能与实际译文不同，所以用 `💬` 标出；不需要时把 `i18nTrace.keyMapComments` 设为 `false`
 - 有映射表的项目只按原样匹配 key，不做命名空间补全、剥前缀和末段兜底，写错的 key 能直接看出来
 - 映射表支持 JS / TS / JSON，静态解析、不执行代码；展开、函数调用、拼接等无法静态确定的项会跳过
 
@@ -144,6 +155,7 @@ t('common.confirm')  确认
 |---|---|---|
 | `i18nTrace.enabled` | `true` | 总开关 |
 | `i18nTrace.projects` | `[]` | 单仓内需要单独索引的子项目，可配置 key 映射表，见「子项目与 key 映射表」 |
+| `i18nTrace.keyMapComments` | `true` | key 没有译文时，用映射表中的行尾备注代替（显示和反查） |
 | `i18nTrace.localeDirs` | `[]` | 手动指定语言文件目录 / glob；非空时完全以此为准 |
 | `i18nTrace.localeFileGlob` | 见设置 | 自动检测语言文件的 glob |
 | `i18nTrace.displayLocale` | `""` | 气泡显示语种；留空自动选（优先中文） |
@@ -157,6 +169,7 @@ t('common.confirm')  确认
 | `i18nTrace.inlayHints.showWhenIncomplete` | `true` | key 存在但缺部分语种时提示（漏翻检测） |
 | `i18nTrace.inlayHints.missingIcon` | `"⚠️"` | key 完全缺失的图标；留空只显示 key |
 | `i18nTrace.inlayHints.incompleteIcon` | `"🌐"` | 漏翻的图标；留空则只在悬浮框里提示 |
+| `i18nTrace.inlayHints.commentIcon` | `"💬"` | 用备注代替译文时的图标；留空则不显示 |
 | `i18nTrace.inlayHints.wrap` | `"none"` | 给行内译文加包裹符（`「」` / `『』` / `【】` / `‹›` / `()` / `[]`），便于和代码里的字符串区分 |
 | `i18nTrace.languageSelector` | 见设置 | 生效的语言（languageId） |
 | `i18nTrace.search.enhanceCtrlF` | `true` | Ctrl+F 增强开关（当前文件） |

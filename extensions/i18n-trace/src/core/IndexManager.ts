@@ -81,7 +81,7 @@ export class IndexManager {
     this.store.add(this.emptyIndex);
     this.store.add(this.changeEmitter);
     this.syncIndexOptions();
-    // key 前缀不改变索引内容，只影响代码调用与索引 key 的解析；配置变更后立即生效。
+    // key 前缀和备注兜底不改变索引内容，只影响查询；配置变更后立即生效。
     this.store.add(this.config.onDidChangeDisplay(() => this.syncIndexOptions()));
   }
 
@@ -471,9 +471,11 @@ export class IndexManager {
 
   private syncIndexOptions(): void {
     for (const { scope, index, keyMap } of this.states.values()) {
+      const { keyPrefixes, keyMapComments } = this.config.get(scope.root);
       index.setOptions({
-        keyPrefixes: this.config.get(scope.root).keyPrefixes,
+        keyPrefixes,
         exactOnly: keyMap !== undefined,
+        commentFallback: keyMapComments,
       });
     }
   }

@@ -113,8 +113,11 @@ export class FindEnhancer {
     const idlePrompt = (): string => {
       const locale = this.indexManager.resolveSourceLocale(resource);
       const where = scope === 'document' ? '当前文件' : `项目 ${project.name} 中`;
-      return locale
-        ? `按 ${locale} 译文在${where}查找（右上角图标可切换语种）`
+      if (locale) {
+        return `按 ${locale} 译文在${where}查找（右上角图标可切换语种）`;
+      }
+      return this.indexManager.getIndex(resource).hasFallbackComments()
+        ? `尚无译文，按映射表备注在${where}查找`
         : `尚无可用语种，将按普通文本在${where}查找`;
     };
     input.prompt = idlePrompt();

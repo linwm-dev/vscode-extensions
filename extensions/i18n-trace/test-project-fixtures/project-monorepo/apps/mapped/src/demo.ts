@@ -5,3 +5,4 @@ t('common.onlyChinese');
 t('common.untranslated');
 t('comon.confirm');
 t('button_confirm_text');
+t('common.commentOnly');

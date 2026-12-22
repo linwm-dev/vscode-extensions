@@ -23,6 +23,8 @@ export interface I18nIndexOptions {
    * 命名空间补全、剥前缀、末段兜底会把写错的 key 显示成别的译文。
    */
   exactOnly?: boolean;
+  /** 没有任何译文的登记 key，用映射表中的备注代替译文显示和反查 */
+  commentFallback?: boolean;
 }
 
 // 这些是早期版本已兼容的常见自定义前缀；现在通过配置传入，默认值仅保证独立使用
@@ -391,10 +393,22 @@ export class I18nIndex {
     return this.byKey.has(key);
   }
 
+  /** 代替译文的映射表备注；已有任一语种的译文、没写备注或关闭该功能时为 undefined。 */
+  getFallbackComment(key: string): string | undefined {
+    return this.options.commentFallback && !this.byKey.has(key)
+      ? this.registeredKeys.get(key)?.comment
+      : undefined;
+  }
+
+  /** 是否有 key 正在用备注代替译文（查找框提示用）。 */
+  hasFallbackComments(): boolean {
+    return [...this.registeredKeys.keys()].some((key) => this.getFallbackComment(key));
+  }
+
   /**
-   * 按译文部分匹配反查 key。
+   * 按译文部分匹配反查 key；没有译文、以备注代替显示的 key 按备注匹配。
    * @param query 用户输入的短语
-   * @param locale 限定 locale；省略则跨全部 locale
+   * @param locale 限定 locale；省略则跨全部 locale。备注不属于任何语种，不受此限制
    * @param limit 最多返回多少 key
    * @returns 去重后的规范 key 列表（按匹配度：完全相等 > 前缀 > 子串）
    */
@@ -408,23 +422,31 @@ export class I18nIndex {
     const prefix: string[] = [];
     const substr: string[] = [];
     const seen = new Set<string>();
+    const match = (key: string, norm: string): void => {
+      const idx = norm.indexOf(q);
+      if (idx === -1 || seen.has(key)) {
+        return;
+      }
+      seen.add(key);
+
+      if (norm === q) {
+        exact.push(key);
+      } else if (idx === 0) {
+        prefix.push(key);
+      } else {
+        substr.push(key);
+      }
+    };
 
     for (const row of this.searchRows) {
-      if (locale && row.locale !== locale) {
-        continue;
+      if (!locale || row.locale === locale) {
+        match(row.key, row.norm);
       }
-      const idx = row.norm.indexOf(q);
-      if (idx === -1 || seen.has(row.key)) {
-        continue;
-      }
-      seen.add(row.key);
-
-      if (row.norm === q) {
-        exact.push(row.key);
-      } else if (idx === 0) {
-        prefix.push(row.key);
-      } else {
-        substr.push(row.key);
+    }
+    for (const key of this.registeredKeys.keys()) {
+      const comment = this.getFallbackComment(key);
+      if (comment) {
+        match(key, normalizeTranslation(comment));
       }
     }
 
