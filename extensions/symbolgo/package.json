@@ -2,13 +2,14 @@
   "name": "symbolgo",
   "displayName": "SymbolGo",
   "description": "增强前端代码跳转：JS / TS / Vue script 的函数变量与模块引用、Vue / HTML / JSX 的 class 和 id、组件文件及 CSS / SCSS / Sass / Less 内部符号。",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "publisher": "linwm",
   "icon": "images/icon.png",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/lwm-xiaoxia/SymbolGo.git"
+    "url": "https://github.com/linwm-dev/vscode-extensions.git",
+    "directory": "extensions/symbolgo"
   },
   "engines": {
     "vscode": "^1.85.0"
