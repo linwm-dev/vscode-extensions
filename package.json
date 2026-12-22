@@ -26,6 +26,7 @@
     "test:integration": "pnpm -r --filter \"./extensions/*\" --workspace-concurrency=1 run test:integration",
     "check": "pnpm lint:workspace && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test:unit",
     "package": "pnpm -r --filter \"./extensions/*\" run package",
+    "release": "node scripts/release.mjs",
     "release:plan": "node scripts/release-plan.mjs"
   },
   "devDependencies": {

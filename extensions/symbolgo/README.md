@@ -150,7 +150,7 @@ pnpm --filter symbolgo test:integration
 
 复现业务项目时，可设置 `SYMBOLGO_TEST_WORKSPACE` 为项目目录，并通过 `SYMBOLGO_TEST_CASES` 提供 JSON 用例数组（字段见 `src/test/integration/index.ts` 的 `Case`）。用例只打开文件、调用定义查询，不编辑业务源码；支持用 `expectDeclaration` 校验原文声明位置，避免项目行号变化导致误报。
 
-发布时使用 `pnpm --filter symbolgo package` 生成 VSIX，再按仓库的 `docs/release.md` 用 `symbolgo-v<版本>` 标签发版。
+`pnpm --filter symbolgo package` 将 VSIX 输出到根目录的 `artifacts/`，发版见[发布流程](https://github.com/linwm-dev/vscode-extensions/blob/main/docs/release.md)。
 
 ## 已知限制
 
