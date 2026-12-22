@@ -7,7 +7,8 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/lwm-xiaoxia/I18nTrace.git"
+    "url": "https://github.com/linwm-dev/vscode-extensions.git",
+    "directory": "extensions/i18n-trace"
   },
   "engines": {
     "vscode": "^1.85.0"
