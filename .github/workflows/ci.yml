@@ -25,7 +25,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      - uses: pnpm/setup@ab48ae04e3ab426a6ee9c1e34c4063ddc5db3405 # v3.2.0
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
         with:
           require-lockfile: true
       - run: pnpm check
@@ -49,9 +49,15 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      - uses: pnpm/setup@ab48ae04e3ab426a6ee9c1e34c4063ddc5db3405 # v3.2.0
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
         with:
           require-lockfile: true
+      # stable 会随时间变化，只缓存固定版本。
+      - if: matrix.vscode != 'stable'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .vscode-test
+          key: vscode-${{ runner.os }}-${{ runner.arch }}-${{ matrix.vscode }}
       - if: runner.os == 'Linux'
         run: xvfb-run -a pnpm test:integration
       - if: runner.os == 'Windows'

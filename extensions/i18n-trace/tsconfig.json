@@ -1,14 +1,10 @@
 {
+  "$schema": "https://json.schemastore.org/tsconfig",
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "rootDir": "src",
-    "outDir": "out"
+    "outDir": "out",
+    "types": ["node", "mocha"]
   },
-  "include": [
-    "src/**/*.ts"
-  ],
-  "exclude": [
-    "src/test",
-    "src/test-project"
-  ]
+  "include": ["src/**/*.ts"]
 }

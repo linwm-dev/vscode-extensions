@@ -10,6 +10,10 @@
     "url": "https://github.com/linwm-dev/vscode-extensions.git",
     "directory": "extensions/i18n-trace"
   },
+  "homepage": "https://github.com/linwm-dev/vscode-extensions/tree/main/extensions/i18n-trace#readme",
+  "bugs": {
+    "url": "https://github.com/linwm-dev/vscode-extensions/issues"
+  },
   "engines": {
     "vscode": "^1.85.0"
   },
@@ -290,26 +294,22 @@
   "scripts": {
     "build": "node ../../scripts/build-extension.mjs",
     "watch": "node ../../scripts/build-extension.mjs --watch",
-    "lint": "eslint src",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
-    "compile-tests": "tsc -p tsconfig.test.json",
-    "test": "pnpm run test:integration",
+    "lint": "eslint . --max-warnings 0",
+    "typecheck": "tsc --noEmit",
+    "compile-tests": "tsc",
     "test:integration": "pnpm run compile-tests && pnpm run build && vscode-test --fail-zero",
     "vscode:prepublish": "pnpm run build",
-    "package": "vsce package --no-dependencies"
-  },
-  "dependencies": {
-    "json5": "^2.2.3",
-    "yaml": "^2.6.1"
+    "package": "node ../../scripts/package-extension.mjs"
   },
   "devDependencies": {
-    "@types/node": "catalog:",
-    "@types/vscode": "1.85.0",
     "@resvg/resvg-js": "2.6.2",
     "@types/mocha": "10.0.10",
+    "@types/node": "catalog:",
+    "@types/vscode": "1.85.0",
     "@vscode/test-cli": "0.0.10",
-    "@vscode/test-electron": "catalog:",
-    "mocha": "10.8.2"
+    "json5": "2.2.3",
+    "mocha": "10.8.2",
+    "yaml": "catalog:"
   },
   "files": [
     "dist/extension.js",

@@ -10,14 +10,27 @@
     "url": "https://github.com/linwm-dev/vscode-extensions.git",
     "directory": "extensions/scriptgo"
   },
+  "homepage": "https://github.com/linwm-dev/vscode-extensions/tree/main/extensions/scriptgo#readme",
+  "bugs": {
+    "url": "https://github.com/linwm-dev/vscode-extensions/issues"
+  },
   "engines": {
     "vscode": "^1.85.0"
   },
   "icon": "resources/icon.png",
-  "categories": ["Other"],
-  "keywords": ["dev server", "npm scripts", "monorepo", "vite"],
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "dev server",
+    "npm scripts",
+    "monorepo",
+    "vite"
+  ],
   "main": "./dist/extension.js",
-  "extensionKind": ["ui"],
+  "extensionKind": [
+    "ui"
+  ],
   "capabilities": {
     "virtualWorkspaces": false,
     "untrustedWorkspaces": {
@@ -36,40 +49,96 @@
     },
     "views": {
       "scriptgo": [
-        { "id": "scriptgo.scripts", "name": "脚本", "type": "webview" }
+        {
+          "id": "scriptgo.scripts",
+          "name": "脚本",
+          "type": "webview"
+        }
       ]
     },
     "commands": [
-      { "command": "scriptgo.start", "title": "启动脚本", "category": "项目脚本", "icon": "$(play)" },
-      { "command": "scriptgo.pickScript", "title": "选择脚本并启动", "category": "项目脚本" },
-      { "command": "scriptgo.stop", "title": "停止脚本", "category": "项目脚本", "icon": "$(debug-stop)" },
-      { "command": "scriptgo.restart", "title": "重启脚本", "category": "项目脚本", "icon": "$(refresh)" },
-      { "command": "scriptgo.open", "title": "打开访问地址", "category": "项目脚本", "icon": "$(link-external)" },
-      { "command": "scriptgo.copy", "title": "复制访问地址", "category": "项目脚本" },
-      { "command": "scriptgo.showTerminal", "title": "查看脚本终端", "category": "项目脚本", "icon": "$(terminal)" },
-      { "command": "scriptgo.refresh", "title": "刷新脚本列表", "category": "项目脚本", "icon": "$(refresh)" },
-      { "command": "scriptgo.stopAll", "title": "停止全部脚本", "category": "项目脚本", "icon": "$(debug-stop)" }
+      {
+        "command": "scriptgo.start",
+        "title": "启动脚本",
+        "category": "项目脚本",
+        "icon": "$(play)"
+      },
+      {
+        "command": "scriptgo.pickScript",
+        "title": "选择脚本并启动",
+        "category": "项目脚本"
+      },
+      {
+        "command": "scriptgo.stop",
+        "title": "停止脚本",
+        "category": "项目脚本",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "scriptgo.restart",
+        "title": "重启脚本",
+        "category": "项目脚本",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "scriptgo.open",
+        "title": "打开访问地址",
+        "category": "项目脚本",
+        "icon": "$(link-external)"
+      },
+      {
+        "command": "scriptgo.copy",
+        "title": "复制访问地址",
+        "category": "项目脚本"
+      },
+      {
+        "command": "scriptgo.showTerminal",
+        "title": "查看脚本终端",
+        "category": "项目脚本",
+        "icon": "$(terminal)"
+      },
+      {
+        "command": "scriptgo.refresh",
+        "title": "刷新脚本列表",
+        "category": "项目脚本",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "scriptgo.stopAll",
+        "title": "停止全部脚本",
+        "category": "项目脚本",
+        "icon": "$(debug-stop)"
+      }
     ],
     "configuration": {
       "title": "项目脚本",
       "properties": {
         "scriptgo.exclude": {
           "type": "array",
-          "items": { "type": "string" },
+          "items": {
+            "type": "string"
+          },
           "default": [],
           "scope": "resource",
           "description": "隐藏指定包。可填包名或相对工作区文件夹的目录，根包用 . 表示。"
         },
         "scriptgo.scripts": {
           "type": "object",
-          "additionalProperties": { "type": "array", "items": { "type": "string" } },
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "default": {},
           "scope": "resource",
           "description": "按包名或相对目录指定可启动的 package.json 脚本。未指定的包自动发现全部脚本。"
         },
         "scriptgo.envLabels": {
           "type": "object",
-          "additionalProperties": { "type": "string" },
+          "additionalProperties": {
+            "type": "string"
+          },
           "default": {},
           "scope": "resource",
           "description": "为环境名设置显示名称。"
@@ -98,20 +167,19 @@
   "scripts": {
     "build": "node ../../scripts/build-extension.mjs",
     "watch": "node ../../scripts/build-extension.mjs --watch",
-    "lint": "eslint src resources",
-    "typecheck": "tsc -p tsconfig.test.json --noEmit",
-    "compile-tests": "tsc -p tsconfig.test.json",
+    "lint": "eslint . --max-warnings 0",
+    "typecheck": "tsc --noEmit",
+    "compile-tests": "tsc",
     "test:unit": "pnpm run compile-tests && node --test \"out/test/*.test.js\"",
     "test:integration": "pnpm run compile-tests && pnpm run build && node scripts/run-integration.mjs",
     "vscode:prepublish": "pnpm run build",
-    "package": "vsce package --no-dependencies"
+    "package": "node ../../scripts/package-extension.mjs"
   },
   "devDependencies": {
     "@types/node": "catalog:",
     "@types/vscode": "1.85.0",
-    "@vscode/test-electron": "catalog:",
     "tinyglobby": "0.2.17",
-    "yaml": "2.9.1"
+    "yaml": "catalog:"
   },
   "files": [
     "dist/extension.js",

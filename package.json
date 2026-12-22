@@ -1,18 +1,30 @@
 {
   "name": "vscode-extensions",
   "private": true,
+  "description": "VS Code 扩展工作区：I18nTrace、SymbolGo、ScriptGo",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/linwm-dev/vscode-extensions.git"
+  },
   "packageManager": "pnpm@12.15.0",
   "engines": {
     "node": ">=24.19.0 <25"
   },
   "scripts": {
-    "build": "pnpm -r run --if-present build",
-    "lint": "eslint .",
-    "typecheck": "pnpm -r run --if-present typecheck",
-    "test:unit": "pnpm -r run --if-present test:unit",
-    "test:integration": "pnpm -r --filter \"./extensions/*\" --workspace-concurrency=1 run test:integration",
+    "build": "pnpm -r --filter \"./extensions/*\" run build",
+    "clean": "node scripts/clean.mjs",
+    "lint": "eslint . --max-warnings 0",
+    "lint:fix": "eslint . --fix",
+    "lint:workspace": "node scripts/lint-workspace.mjs",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "pnpm -r --filter \"./extensions/*\" run typecheck",
     "test": "pnpm test:unit && pnpm test:integration",
-    "check": "pnpm lint && pnpm typecheck && pnpm test:unit",
+    "test:scripts": "node --test \"scripts/test/*.test.mjs\"",
+    "test:unit": "pnpm test:scripts && pnpm -r --filter \"./extensions/*\" run --if-present test:unit",
+    "test:integration": "pnpm -r --filter \"./extensions/*\" --workspace-concurrency=1 run test:integration",
+    "check": "pnpm lint:workspace && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test:unit",
     "package": "pnpm -r --filter \"./extensions/*\" run package",
     "release:plan": "node scripts/release-plan.mjs"
   },
@@ -20,10 +32,12 @@
     "@eslint/js": "10.0.1",
     "@typescript-eslint/eslint-plugin": "8.69.0",
     "@typescript-eslint/parser": "8.69.0",
+    "@vscode/test-electron": "catalog:",
     "@vscode/vsce": "4.1.1",
     "esbuild": "0.28.2",
     "eslint": "10.17.0",
     "ovsx": "1.5.0",
+    "prettier": "3.10.3",
     "typescript": "5.9.3"
   }
 }

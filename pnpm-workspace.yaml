@@ -2,9 +2,11 @@ packages:
   - extensions/*
   - packages/*
 
+# 多处使用的依赖在这里统一版本。@types/vscode 不能放进来：VSCE 需要从扩展清单中读到实际版本号。
 catalog:
   '@types/node': 18.19.130
   '@vscode/test-electron': 2.5.2
+  yaml: 2.9.1
 
 overrides:
   # Keep the test runner compatible with VS Code 1.85 and patch its serializer.
