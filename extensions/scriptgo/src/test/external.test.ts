@@ -5,7 +5,7 @@ import {
   scriptPatterns, type ExternalTarget,
 } from '../external';
 
-const app = 'E:\\开发目录\\homgar-monitor-client';
+const app = 'E:\\示例目录\\example-app';
 const target: ExternalTarget = {
   id: 'app',
   directory: app,
@@ -53,10 +53,10 @@ test('reports a dev server started in another terminal with its script and addre
   const processes = [
     { pid: 1, ppid: 0, command: 'C:\\Windows\\System32\\cmd.exe' },
     { pid: 2, ppid: 1, command: 'node C:\\pnpm\\pnpm.cjs dev:test' },
-    { pid: 3, ppid: 2, command: 'node "E:\\开发目录\\homgar-monitor-client\\node_modules\\.bin\\..\\vite\\bin\\vite.js" --mode test' },
-    { pid: 4, ppid: 3, command: 'E:\\开发目录\\homgar-monitor-client\\node_modules\\@esbuild\\win32-x64\\esbuild.exe --service' },
+    { pid: 3, ppid: 2, command: 'node "E:\\示例目录\\example-app\\node_modules\\.bin\\..\\vite\\bin\\vite.js" --mode test' },
+    { pid: 4, ppid: 3, command: 'E:\\示例目录\\example-app\\node_modules\\@esbuild\\win32-x64\\esbuild.exe --service' },
     // tsserver points into the package as well but listens on nothing.
-    { pid: 5, ppid: 0, command: 'node E:\\开发目录\\homgar-monitor-client\\node_modules\\typescript\\lib\\tsserver.js' },
+    { pid: 5, ppid: 0, command: 'node E:\\示例目录\\example-app\\node_modules\\typescript\\lib\\tsserver.js' },
   ];
   const listeners = [{ pid: 3, host: '0.0.0.0', port: 3051 }];
   deepStrictEqual(matchExternalRuns([target], processes, listeners, [], 'win32', lan), [{
@@ -68,10 +68,10 @@ test('reports a dev server started in another terminal with its script and addre
 
 test('skips the extension own trees, their ancestors and unmatched programs', () => {
   const processes = [
-    { pid: 20, ppid: 0, command: 'code --folder E:\\开发目录\\homgar-monitor-client' },
+    { pid: 20, ppid: 0, command: 'code --folder E:\\示例目录\\example-app' },
     { pid: 21, ppid: 20, command: 'extension host' },
-    { pid: 30, ppid: 0, command: 'node E:\\开发目录\\homgar-monitor-client\\node_modules\\vite\\bin\\vite.js --mode dev' },
-    { pid: 40, ppid: 0, command: 'node E:\\开发目录\\homgar-monitor-client\\node_modules\\serve\\bin\\serve.js' },
+    { pid: 30, ppid: 0, command: 'node E:\\示例目录\\example-app\\node_modules\\vite\\bin\\vite.js --mode dev' },
+    { pid: 40, ppid: 0, command: 'node E:\\示例目录\\example-app\\node_modules\\serve\\bin\\serve.js' },
   ];
   const listeners = [{ pid: 20, host: '127.0.0.1', port: 9000 }, { pid: 30, host: '::1', port: 3050 },
     { pid: 40, host: '0.0.0.0', port: 8080 }];
